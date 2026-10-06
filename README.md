@@ -106,6 +106,38 @@ Day 10 created secret-safe reconstruction candidates:
 - `superset_exports/ctu_ioc_datasources.zip`
 - `superset_exports/ctu_ioc_dashboards.zip`
 
+## Rule-based Auto Dashboard
+
+File uploads are deduplicated by SHA-256 and stored under an isolated
+`staging/<source_file_id>/...` prefix. After the file pipeline succeeds, the
+backend profiles the parsed records, classifies their dataset type, checks the
+canonical schema, and persists a versioned Dashboard Spec. Dashboard identity
+is based on `dataset_type` (for example `auto-kpi-dashboard`), never on an
+individual upload id.
+
+Relevant endpoints:
+
+- `POST /api/auto-dashboard/spec` analyzes and persists normalized records.
+- `GET /api/auto-dashboard/spec/{source_file_id}` returns the latest spec.
+- `POST /api/auto-dashboard/sync/{source_file_id}` performs an admin-only,
+  idempotent Superset upsert.
+
+Superset synchronization settings:
+
+```text
+SUPERSET_PUBLIC_URL=http://localhost:8088
+SUPERSET_INTERNAL_URL=http://localhost:8088
+SUPERSET_USERNAME=admin
+SUPERSET_PASSWORD=admin
+SUPERSET_DATABASE_ID=1
+SUPERSET_AUTO_SYNC=false
+```
+
+Keep `SUPERSET_AUTO_SYNC=false` while initially validating generated specs.
+Set it to `true` only after the Superset database id and credentials are
+confirmed. Existing Superset resource ids are stored in `dashboard_registry`,
+so repeated syncs update resources instead of creating duplicates.
+
 Expected import ordering:
 
 1. datasource/database metadata

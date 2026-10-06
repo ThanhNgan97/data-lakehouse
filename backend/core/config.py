@@ -31,3 +31,12 @@ NESSIE_API_URL = os.getenv("NESSIE_API_URL", "http://localhost:19120/api/v1")
 # Airflow
 AIRFLOW_WEBSERVER_URL = os.getenv("AIRFLOW_WEBSERVER_URL", "http://localhost:8080")
 
+# Superset public URL used by the frontend. Dashboard identity is a stable slug
+# from dashboard_registry, never an upload id.
+SUPERSET_PUBLIC_URL = os.getenv("SUPERSET_PUBLIC_URL", "http://localhost:8088")
+SUPERSET_INTERNAL_URL = os.getenv("SUPERSET_INTERNAL_URL", SUPERSET_PUBLIC_URL)
+SUPERSET_USERNAME = os.getenv("SUPERSET_USERNAME", "admin")
+SUPERSET_PASSWORD = os.getenv("SUPERSET_PASSWORD", "admin")
+SUPERSET_DATABASE_ID = int(os.getenv("SUPERSET_DATABASE_ID", "1"))
+SUPERSET_AUTO_SYNC = os.getenv("SUPERSET_AUTO_SYNC", "false").lower() in {"1", "true", "yes"}
+

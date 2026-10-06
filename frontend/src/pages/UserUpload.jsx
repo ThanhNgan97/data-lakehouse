@@ -1,16 +1,35 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import Icon from "../components/icons";
 import { Badge, Card, LakehouseMark } from "../components/ui";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
-const supersetUrl =
+const defaultSupersetUrl =
   import.meta.env.VITE_SUPERSET_DASHBOARD_URL ||
   "http://localhost:8088/superset/dashboard/1/?standalone=3";
+const SUPERSET_BASE_URL = import.meta.env.VITE_SUPERSET_BASE_URL || "http://localhost:8088";
 const authHeader = () => ({
   Authorization: `Bearer ${localStorage.getItem("token")}`,
 });
+
+const dashboardUrlWithPeriod = (baseUrl, filterField, periodValues, quarter, year) => {
+  if (!baseUrl || !filterField || (!quarter && !year)) return baseUrl;
+  const selectedValues = periodValues.filter((value) => {
+    const text = String(value);
+    const valueQuarter = text.match(/Q([1-4])/i)?.[1] || "";
+    const valueYear = text.match(/(?:19|20)\d{2}/)?.[0] || "";
+    return (!quarter || valueQuarter === quarter) && (!year || valueYear === year);
+  });
+  if (!selectedValues.length) return baseUrl;
+  const url = new URL(baseUrl, window.location.origin);
+  const filters = JSON.parse(url.searchParams.get("preselect_filters") || "{}");
+  Object.values(filters).forEach((chartFilter) => {
+    chartFilter[filterField] = selectedValues;
+  });
+  url.searchParams.set("preselect_filters", JSON.stringify(filters));
+  return url.toString();
+};
 
 /* Nhãn + màu (tone Badge) cho từng trạng thái pipeline/upload */
 const STATUS_CONFIG = {
@@ -24,6 +43,8 @@ const STATUS_CONFIG = {
   failed: { label: "Pipeline lỗi", tone: "danger" },
   queued: { label: "Đang xếp hàng", tone: "lake" },
   unreachable: { label: "Airflow offline", tone: "ink" },
+  already_processed: { label: "Đã xử lý trước đó", tone: "success" },
+  already_processing: { label: "Đang được xử lý", tone: "warn" },
 };
 
 /* Mỗi bước pipeline gắn đúng tông màu của tầng dữ liệu tương ứng —
@@ -58,6 +79,13 @@ const PIPELINE_TASKS = [
     tone: "lake",
     dot: "bg-lake-500",
   },
+  {
+    id: "generate_dashboard_spec",
+    label: "Dashboard",
+    sub: "Auto Spec",
+    tone: "lake",
+    dot: "bg-lake-600",
+  },
 ];
 
 const UserUpload = () => {
@@ -71,9 +99,67 @@ const UserUpload = () => {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [activePipeline, setActivePipeline] = useState(null);
+  const [dashboardUrl, setDashboardUrl] = useState(defaultSupersetUrl);
+  const [dashboardAllUrl, setDashboardAllUrl] = useState(defaultSupersetUrl);
+  const [dashboardFileUrl, setDashboardFileUrl] = useState(defaultSupersetUrl);
+  const [dashboardScope, setDashboardScope] = useState("file");
+  const [selectedUploadId, setSelectedUploadId] = useState(null);
+  const [selectedDashboardItem, setSelectedDashboardItem] = useState(null);
+  const [selectedQuarter, setSelectedQuarter] = useState("");
+  const [selectedYear, setSelectedYear] = useState("");
+  const [forceReprocess, setForceReprocess] = useState(false);
   const pollingRef = useRef(null);
+  const selectedUploadRef = useRef(null);
 
-  const fetchHistory = useCallback(async () => {
+  const showDashboard = useCallback((item, scope = "file") => {
+    if (!item?.dashboard_key && !item?.dashboard_url) return;
+    const allUrl = item.dashboard_all_url ||
+      `${SUPERSET_BASE_URL}/superset/dashboard/${item.dashboard_key}/?standalone=3`;
+    const fileUrl = item.dashboard_url || allUrl;
+    selectedUploadRef.current = item.upload_id || item.id || null;
+    setSelectedUploadId(selectedUploadRef.current);
+    setSelectedDashboardItem(item);
+    if (item.filter_options) {
+      setSelectedQuarter("");
+      setSelectedYear("");
+    }
+    setDashboardAllUrl(allUrl);
+    setDashboardFileUrl(fileUrl);
+    setDashboardScope(scope);
+    setDashboardUrl(scope === "file" ? fileUrl : allUrl);
+  }, []);
+
+  const completedDashboards = useMemo(() => {
+    const seen = new Set();
+    return history.filter((item) => {
+      if (!item.dashboard_url || !["success", "already_processed"].includes(item.pipeline_status)) return false;
+      const identity = item.source_file_id || item.id;
+      if (seen.has(identity)) return false;
+      seen.add(identity);
+      return true;
+    });
+  }, [history]);
+
+  const periodValues = useMemo(() => {
+    const options = selectedDashboardItem?.filter_options || {};
+    return options.quy_danh_gia || options.thoi_gian_kpi || [];
+  }, [selectedDashboardItem]);
+
+  const periodFilterField = selectedDashboardItem?.filter_options?.quy_danh_gia
+    ? "quy_danh_gia"
+    : selectedDashboardItem?.filter_options?.thoi_gian_kpi
+      ? "thoi_gian_kpi"
+      : null;
+
+  const quarterOptions = useMemo(() => [...new Set(
+    periodValues.map((value) => String(value).match(/Q([1-4])/i)?.[1]).filter(Boolean),
+  )].sort(), [periodValues]);
+
+  const yearOptions = useMemo(() => [...new Set(
+    periodValues.map((value) => String(value).match(/(?:19|20)\d{2}/)?.[0]).filter(Boolean),
+  )].sort().reverse(), [periodValues]);
+
+  const fetchHistory = useCallback(async (preferredUploadId = null) => {
     setHistoryLoading(true);
     try {
       const res = await axios.get(`${API_URL}/upload/history`, {
@@ -81,6 +167,10 @@ const UserUpload = () => {
       });
       const hist = res.data || [];
       setHistory(hist);
+      const targetId = preferredUploadId || selectedUploadRef.current;
+      const selected = hist.find((item) => item.id === targetId && item.dashboard_url) ||
+        hist.find((item) => item.dashboard_url);
+      if (selected) showDashboard(selected, "file");
 
       if (
         hist.length > 0 &&
@@ -95,7 +185,14 @@ const UserUpload = () => {
     } finally {
       setHistoryLoading(false);
     }
-  }, []);
+  }, [showDashboard]);
+
+  useEffect(() => {
+    const baseUrl = dashboardScope === "file" ? dashboardFileUrl : dashboardAllUrl;
+    setDashboardUrl(dashboardUrlWithPeriod(
+      baseUrl, periodFilterField, periodValues, selectedQuarter, selectedYear,
+    ));
+  }, [dashboardScope, dashboardAllUrl, dashboardFileUrl, periodFilterField, periodValues, selectedQuarter, selectedYear]);
 
   useEffect(() => {
     fetchHistory();
@@ -115,6 +212,7 @@ const UserUpload = () => {
           { headers: authHeader() },
         );
         setActivePipeline(res.data);
+        if (res.data.dashboard_url) showDashboard(res.data, "file");
       } catch {}
     })();
 
@@ -126,9 +224,10 @@ const UserUpload = () => {
         );
         const state = res.data.state;
         setActivePipeline(res.data);
+        if (res.data.dashboard_url) showDashboard(res.data, "file");
         if (["success", "failed", "unreachable"].includes(state)) {
           clearInterval(pollingRef.current);
-          fetchHistory();
+          fetchHistory(res.data.upload_id);
         }
       } catch {
         clearInterval(pollingRef.current);
@@ -151,6 +250,7 @@ const UserUpload = () => {
 
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("force_reprocess", String(forceReprocess));
 
     try {
       setUploadProgress(30);
@@ -166,6 +266,7 @@ const UserUpload = () => {
       });
       setUploadProgress(100);
       setUploadStatus(res.data.message);
+      if (res.data.dashboard_url) showDashboard(res.data, "file");
       if (res.data.dag_run_id) {
         pollPipelineStatus(res.data.dag_run_id);
       }
@@ -299,6 +400,20 @@ const UserUpload = () => {
               )}
             </div>
 
+            <label className="mt-3 flex items-center gap-2.5 text-xs text-ink-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={forceReprocess}
+                onChange={(e) => setForceReprocess(e.target.checked)}
+                disabled={uploading}
+                className="h-4 w-4 rounded border-ink-300 text-cobalt-600 focus:ring-cobalt-500"
+              />
+              <span>
+                <span className="font-semibold">Chạy lại để kiểm thử</span>
+                <span className="ml-1 text-ink-400">(bỏ qua kiểm tra file đã xử lý)</span>
+              </span>
+            </label>
+
             {uploadStatus && (
               <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-sm flex items-start gap-2.5">
                 <Icon name="checkCircle" className="w-4 h-4 mt-0.5 shrink-0" />
@@ -328,7 +443,7 @@ const UserUpload = () => {
                 </p>
               </div>
               <button
-                onClick={fetchHistory}
+                onClick={() => fetchHistory()}
                 className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-lake-700 bg-lake-50 hover:bg-lake-100 rounded-lg transition"
                 disabled={historyLoading}
               >
@@ -355,7 +470,20 @@ const UserUpload = () => {
                     return (
                       <div
                         key={item.id || i}
-                        className="bg-white border border-ink-100 rounded-xl p-2.5 hover:border-lake-200 hover:shadow-sm transition-all flex flex-col gap-2"
+                        role={item.dashboard_url ? "button" : undefined}
+                        tabIndex={item.dashboard_url ? 0 : undefined}
+                        onClick={() => item.dashboard_url && showDashboard(item, "file")}
+                        onKeyDown={(event) => {
+                          if (item.dashboard_url && (event.key === "Enter" || event.key === " ")) {
+                            event.preventDefault();
+                            showDashboard(item, "file");
+                          }
+                        }}
+                        className={`bg-white border rounded-xl p-2.5 transition-all flex flex-col gap-2 ${
+                          selectedUploadId === item.id
+                            ? "border-lake-400 shadow-sm ring-2 ring-lake-100"
+                            : "border-ink-100 hover:border-lake-200 hover:shadow-sm"
+                        } ${item.dashboard_url ? "cursor-pointer" : ""}`}
                       >
                         <div className="flex items-center justify-between gap-4">
                           <div className="flex items-center gap-3 min-w-0">
@@ -383,6 +511,11 @@ const UserUpload = () => {
 
                           <div className="flex flex-col items-end shrink-0 gap-1.5">
                             <Badge tone={st.tone}>{st.label}</Badge>
+                            {item.dashboard_url && (
+                              <span className="text-[10px] font-semibold text-lake-600">
+                                {selectedUploadId === item.id ? "Đang hiển thị" : "Xem dashboard"}
+                              </span>
+                            )}
                             <span className="text-[10px] text-ink-300 font-data">
                               {item.uploaded_at
                                 ? new Date(item.uploaded_at + "Z").toLocaleString(
@@ -531,7 +664,7 @@ const UserUpload = () => {
               </p>
             </div>
             <a
-              href={supersetUrl}
+              href={dashboardUrl}
               target="_blank"
               rel="noreferrer"
               className="self-start sm:self-auto text-xs text-lake-700 hover:text-lake-800 bg-lake-50 hover:bg-lake-100 px-3 py-1.5 rounded-lg transition font-semibold flex items-center gap-1.5"
@@ -539,10 +672,72 @@ const UserUpload = () => {
               Mở tab mới
               <Icon name="externalLink" className="w-3.5 h-3.5" />
             </a>
+            <div className="flex items-center gap-1 rounded-lg bg-ink-50 p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setDashboardScope("all")}
+                className={`rounded-md px-3 py-1.5 transition ${dashboardScope === "all" ? "bg-white text-lake-700 shadow-sm" : "text-ink-500"}`}
+              >
+                Tổng hợp
+              </button>
+              <button
+                type="button"
+                onClick={() => setDashboardScope("file")}
+                className={`rounded-md px-3 py-1.5 transition ${dashboardScope === "file" ? "bg-white text-lake-700 shadow-sm" : "text-ink-500"}`}
+              >
+                File mới nhất
+              </button>
+            </div>
+          </div>
+          <div className="border-b border-ink-100 bg-white px-5 sm:px-6 py-3">
+            <div className="flex max-w-3xl flex-col gap-3">
+              <label className="block text-xs font-semibold text-ink-600">
+                File đã hoàn thành
+                <select
+                  value={selectedUploadId || ""}
+                  onChange={(event) => {
+                    const item = completedDashboards.find((entry) => String(entry.id) === event.target.value);
+                    if (item) showDashboard(item, "file");
+                  }}
+                  className="mt-1.5 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm font-normal text-ink-800 outline-none focus:border-lake-400 focus:ring-2 focus:ring-lake-100"
+                >
+                  {completedDashboards.length === 0 && <option value="">Chưa có dashboard hoàn thành</option>}
+                  {completedDashboards.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.filename} · {new Date(item.uploaded_at + "Z").toLocaleString("vi-VN")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-ink-600">
+                Quý
+                <select
+                  value={selectedQuarter}
+                  onChange={(event) => setSelectedQuarter(event.target.value)}
+                  disabled={!quarterOptions.length}
+                  className="mt-1.5 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm font-normal text-ink-800 outline-none disabled:bg-ink-50 disabled:text-ink-300 focus:border-lake-400 focus:ring-2 focus:ring-lake-100"
+                >
+                  <option value="">Tất cả quý</option>
+                  {quarterOptions.map((quarter) => <option key={quarter} value={quarter}>Quý {quarter}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-ink-600">
+                Năm
+                <select
+                  value={selectedYear}
+                  onChange={(event) => setSelectedYear(event.target.value)}
+                  disabled={!yearOptions.length}
+                  className="mt-1.5 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm font-normal text-ink-800 outline-none disabled:bg-ink-50 disabled:text-ink-300 focus:border-lake-400 focus:ring-2 focus:ring-lake-100"
+                >
+                  <option value="">Tất cả năm</option>
+                  {yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
           <div className="bg-[#FAFBFD] relative p-2 sm:p-3">
             <iframe
-              src={supersetUrl}
+              src={dashboardUrl}
               title="Superset Chart"
               className="w-full h-[560px] sm:h-[620px] lg:h-[720px] xl:h-[820px] border border-ink-100 bg-white rounded-xl shadow-inner"
             ></iframe>

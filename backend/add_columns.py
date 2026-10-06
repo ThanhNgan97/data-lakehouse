@@ -1,27 +1,40 @@
-import sys
-import os
+"""Backward-compatible additive migration for local/demo databases.
 
-# Ensure backend root is in sys.path
+New installations are handled by ``db.database.init_db``. This script remains
+available for operators who want to run the migration explicitly.
+"""
+
+import os
+import sys
+
+from sqlalchemy import text
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from db.database import engine
-from sqlalchemy import text
+from db import models  # noqa: F401 - register all ORM tables
+from db.database import Base
 
-def add_columns():
-    print("==================================================")
-    print("🚀 ĐANG THÊM CỘT dag_run_id VÀ pipeline_status VÀO upload_history")
-    print("==================================================")
-    
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE upload_history ADD COLUMN dag_run_id VARCHAR(255);"))
-status VARCHAR(50) DEFAULT 'pending';"))            conn.execute(text("ALTER TABLE upload_history ADD COLUMN pipeline_
-            conn.commit()
-            print("🎉 [THÀNH CÔNG] Đã thêm các cột vào bảng upload_history!")
-    except Exception as e:
-        print("\n❌ LỖI:")
-        print(f"   {e}")
-        # Lỗi thường là do cột đã tồn tại
+
+def migrate() -> None:
+    Base.metadata.create_all(bind=engine)
+    with engine.begin() as connection:
+        connection.execute(text(
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS "
+            "source_file_id INTEGER REFERENCES source_files(id)"
+        ))
+        connection.execute(text(
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS "
+            "dashboard_status VARCHAR(50) DEFAULT 'pending'"
+        ))
+        connection.execute(text(
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_key VARCHAR(255)"
+        ))
+        connection.execute(text(
+            "ALTER TABLE dashboard_registry ADD COLUMN IF NOT EXISTS resources JSONB DEFAULT '{}'::jsonb"
+        ))
+    print("Auto Dashboard schema migration completed.")
+
 
 if __name__ == "__main__":
-    add_columns()
+    migrate()

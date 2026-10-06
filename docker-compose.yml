@@ -150,7 +150,7 @@ services:
       - ./superset_config.py:/app/pythonpath/superset_config.py
     command: >
       sh -c "
-      pip install trino sqlalchemy-trino &&
+      pip install trino sqlalchemy-trino google-auth &&
       superset db upgrade &&
       superset fab create-admin
       --username admin
@@ -181,6 +181,7 @@ services:
       _AIRFLOW_WWW_USER_CREATE: 'true'
       _AIRFLOW_WWW_USER_USERNAME: airflow
       _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET_KEY}
     command: version
     depends_on:
       - postgres
@@ -207,9 +208,14 @@ services:
       AIRFLOW__WEBSERVER__SESSION_COOKIE_SECURE: 'False'
       MINIO_ENDPOINT: 'http://minio:9000'
       NESSIE_API_URL: 'http://nessie:19120/api/v1'
+      PG_HOST: 'postgres'
+      PG_PORT: '5432'
+      SUPERSET_INTERNAL_URL: 'http://superset:8088'
+      SUPERSET_AUTO_SYNC: '${SUPERSET_AUTO_SYNC:-true}'
     volumes:
       - ./lakehouse/dags:/opt/airflow/dags
       - ./lakehouse/spark:/opt/airflow/spark
+      - ./backend:/opt/airflow/backend
       - ./.env:/opt/airflow/.env
     command: webserver
     depends_on:
@@ -232,11 +238,17 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:${PG_PASSWORD}@postgres:5432/airflow_db
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
       AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET_KEY}
       MINIO_ENDPOINT: 'http://minio:9000'
       NESSIE_API_URL: 'http://nessie:19120/api/v1'
+      PG_HOST: 'postgres'
+      PG_PORT: '5432'
+      SUPERSET_INTERNAL_URL: 'http://superset:8088'
+      SUPERSET_AUTO_SYNC: '${SUPERSET_AUTO_SYNC:-true}'
     volumes:
       - ./lakehouse/dags:/opt/airflow/dags
       - ./lakehouse/spark:/opt/airflow/spark
+      - ./backend:/opt/airflow/backend
       - ./.env:/opt/airflow/.env
     command: scheduler
     depends_on:

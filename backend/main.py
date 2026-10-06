@@ -37,6 +37,10 @@ app.include_router(catalog.router, prefix="/api", tags=["Catalog"])
 from api.routes import pipeline_preview
 app.include_router(pipeline_preview.router, prefix="/api/pipeline", tags=["Pipeline"])
 
+# Explainable rule-based dashboard specification generation
+from api.routes import auto_dashboard
+app.include_router(auto_dashboard.router, prefix="/api", tags=["Auto Dashboard"])
+
 # User Management (CRUD — admin only, dùng PostgreSQL ORM)
 from api.routes import users
 app.include_router(users.router, prefix="/api", tags=["Users"])

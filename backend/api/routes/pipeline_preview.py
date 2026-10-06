@@ -95,8 +95,8 @@ def get_pipeline_status(current_user=Depends(get_current_user)):
 
     try:
         s3 = _get_s3_client()
-        resp = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze/data_extracted_", MaxKeys=1)
-        status["bronze"] = "Contents" in resp and len(resp["Contents"]) > 0
+        resp = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze/", MaxKeys=100)
+        status["bronze"] = any(obj["Key"].endswith(".parquet") for obj in resp.get("Contents", []))
     except Exception:
         status["bronze"] = False
 
@@ -120,14 +120,14 @@ def preview_bronze(limit: int = Query(50, ge=1, le=500), current_user=Depends(ge
     """Đọc file Parquet Bronze MỚI NHẤT trên MinIO (không qua Trino được vì
     Bronze chỉ là file thô, chưa phải bảng Iceberg)."""
     s3 = _get_s3_client()
-    resp_bronze = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze/data_extracted_")
-    resp_archive = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze_archive/data_extracted_")
+    resp_bronze = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze/")
+    resp_archive = s3.list_objects_v2(Bucket=MINIO_BUCKET, Prefix="bronze_archive/")
 
     contents = []
     if "Contents" in resp_bronze and resp_bronze["Contents"]:
-        contents.extend(resp_bronze["Contents"])
+        contents.extend(obj for obj in resp_bronze["Contents"] if obj["Key"].endswith(".parquet"))
     if "Contents" in resp_archive and resp_archive["Contents"]:
-        contents.extend(resp_archive["Contents"])
+        contents.extend(obj for obj in resp_archive["Contents"] if obj["Key"].endswith(".parquet"))
 
     if not contents:
         raise HTTPException(status_code=404, detail="Chưa có file Parquet nào ở tầng Bronze hoặc Archive.")

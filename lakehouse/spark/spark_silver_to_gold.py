@@ -56,9 +56,12 @@ GOLD_SUMMARY_COLUMNS = [
     "ty_le_hoan_thanh_phan_tram", "thoi_gian_dong_goi_gold",
 ]
 GOLD_DETAIL_COLUMNS = [
+    "source_file_id", "upload_id", "source_checksum_sha256", "dataset_type",
     "ma_chi_tieu", "nhom_don_vi", "ten_phong_ban", "quy_danh_gia",
     "noi_dung_muc_tieu", "dinh_ky_thu_thap",
-    "muc_dang_ky", "muc_dat", "muc_dat_numeric", "ket_qua_he_thong",
+    "muc_dang_ky", "muc_dang_ky_numeric", "muc_dat", "muc_dat_numeric", "ket_qua_he_thong",
+    "thoi_gian_kpi", "ty_le_hoan_thanh_numeric", "so_ho_so", "thoi_gian_xu_ly_tb_gio",
+    "diem_hai_long", "so_loi", "chi_phi_trieu", "nhom_rui_ro", "ghi_chu",
     "nguyen_nhan", "hanh_dong_khac_phuc",
     "file_nguon", "minh_chung_type", "minh_chung_path", "thoi_gian_dong_goi_gold",
 ]
@@ -228,9 +231,12 @@ def run_silver_to_gold(spark):
         # DATA MART 2: CHI TIẾT ĐẦY ĐỦ KPI + tên phòng ban
         print("⚙️ Nghiệp vụ 2: Đồng bộ danh sách Rich Schema phục vụ tra cứu...")
         df_detail = df_silver.select(
+            "source_file_id", "upload_id", "source_checksum_sha256", "dataset_type",
             "ma_chi_tieu", "nhom_don_vi", "quy_danh_gia",
             "noi_dung_muc_tieu", "dinh_ky_thu_thap",
-            "muc_dang_ky", "muc_dat", "muc_dat_numeric", "ket_qua_he_thong",
+            "muc_dang_ky", "muc_dang_ky_numeric", "muc_dat", "muc_dat_numeric", "ket_qua_he_thong",
+            "thoi_gian_kpi", "ty_le_hoan_thanh_numeric", "so_ho_so", "thoi_gian_xu_ly_tb_gio",
+            "diem_hai_long", "so_loi", "chi_phi_trieu", "nhom_rui_ro", "ghi_chu",
             "nguyen_nhan", "hanh_dong_khac_phuc", "file_nguon",
             "minh_chung_type", "minh_chung_path"
         ).withColumn("thoi_gian_dong_goi_gold", current_timestamp())

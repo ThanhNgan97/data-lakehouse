@@ -93,6 +93,10 @@ def init_silver_table_if_needed(spark, branch_name="main"):
     spark.sql("CREATE NAMESPACE IF NOT EXISTS lakehouse.silver")
     create_sql = f"""
         CREATE TABLE IF NOT EXISTS {SILVER_TABLE} (
+            source_file_id BIGINT,
+            upload_id BIGINT,
+            source_checksum_sha256 STRING,
+            dataset_type STRING,
             file_nguon STRING,
             ma_chi_tieu STRING,
             nhom_don_vi STRING,
@@ -103,6 +107,15 @@ def init_silver_table_if_needed(spark, branch_name="main"):
             muc_dang_ky_numeric DOUBLE,
             muc_dat STRING,
             muc_dat_numeric DOUBLE,
+            thoi_gian_kpi STRING,
+            ty_le_hoan_thanh_numeric DOUBLE,
+            so_ho_so DOUBLE,
+            thoi_gian_xu_ly_tb_gio DOUBLE,
+            diem_hai_long DOUBLE,
+            so_loi DOUBLE,
+            chi_phi_trieu DOUBLE,
+            nhom_rui_ro STRING,
+            ghi_chu STRING,
             ket_qua_he_thong STRING,
             hanh_dong_khac_phuc STRING,
             minh_chung_type STRING,
@@ -135,11 +148,24 @@ def init_silver_table_if_needed(spark, branch_name="main"):
     try:
         existing_columns = {f.name for f in spark.table(SILVER_TABLE).schema.fields}
         new_columns = {
+            "source_file_id": "BIGINT",
+            "upload_id": "BIGINT",
+            "source_checksum_sha256": "STRING",
+            "dataset_type": "STRING",
             "noi_dung_muc_tieu": "STRING",
             "nguyen_nhan": "STRING",
             "hanh_dong_khac_phuc": "STRING",
             "muc_dang_ky_numeric": "DOUBLE",
             "muc_dat_numeric": "DOUBLE",
+            "thoi_gian_kpi": "STRING",
+            "ty_le_hoan_thanh_numeric": "DOUBLE",
+            "so_ho_so": "DOUBLE",
+            "thoi_gian_xu_ly_tb_gio": "DOUBLE",
+            "diem_hai_long": "DOUBLE",
+            "so_loi": "DOUBLE",
+            "chi_phi_trieu": "DOUBLE",
+            "nhom_rui_ro": "STRING",
+            "ghi_chu": "STRING",
             "minh_chung_type": "STRING",
             "minh_chung_path": "STRING",
         }
@@ -180,10 +206,13 @@ def save_discarded_duplicates(df_discarded, s3_client):
     print(f"📝 Đã ghi {dup_count} bản ghi bị loại vào '{discard_path}'.")
 
 
-def archive_processed_bronze_files(s3_client):
+def archive_processed_bronze_files(s3_client, keys=None):
     """Sau khi merge vào main THÀNH CÔNG, chuyển Parquet Bronze sang bronze_archive/."""
-    resp = s3_client.list_objects_v2(Bucket=MINIO_BUCKET_NAME, Prefix=f"{BRONZE_PREFIX}data_extracted_")
-    contents = resp.get("Contents", [])
+    if keys is None:
+        resp = s3_client.list_objects_v2(Bucket=MINIO_BUCKET_NAME, Prefix=BRONZE_PREFIX)
+        contents = [obj for obj in resp.get("Contents", []) if obj["Key"].endswith(".parquet")]
+    else:
+        contents = [{"Key": key} for key in keys]
     if not contents:
         return
 
@@ -200,13 +229,14 @@ def archive_processed_bronze_files(s3_client):
     print(f"🗑️ Đã archive {len(contents)} file Parquet Bronze sang '{BRONZE_ARCHIVE_PREFIX}'.")
 
 
-def run_bronze_to_silver(spark, run_id=""):
+def run_bronze_to_silver(spark, run_id="", source_file_id=0):
     """Thực thi toàn bộ luồng Bronze -> Silver trên SparkSession được truyền vào."""
     # Đảm bảo bảng Silver luôn tồn tại trên main
     init_silver_table_if_needed(spark, "main")
 
     s3_client = get_s3_client()
-    resp = s3_client.list_objects_v2(Bucket=MINIO_BUCKET_NAME, Prefix=f"{BRONZE_PREFIX}data_extracted_")
+    prefix = f"{BRONZE_PREFIX}source_file_id={source_file_id}/" if source_file_id else BRONZE_PREFIX
+    resp = s3_client.list_objects_v2(Bucket=MINIO_BUCKET_NAME, Prefix=prefix)
     parquet_contents = [obj["Key"] for obj in resp.get("Contents", []) if obj["Key"].endswith(".parquet")]
     
     if not parquet_contents:
@@ -214,7 +244,7 @@ def run_bronze_to_silver(spark, run_id=""):
         return True
 
     print(f"📁 Tìm thấy {len(parquet_contents)} file Bronze Parquet cần nạp vào Silver...")
-    bronze_parquet_path = "s3a://university-lakehouse/bronze/data_extracted_*.parquet"
+    bronze_parquet_path = f"s3a://{MINIO_BUCKET_NAME}/{prefix}*.parquet"
     branch_name = make_branch_name("ingest_bronze_silver")
 
     try:
@@ -224,8 +254,12 @@ def run_bronze_to_silver(spark, run_id=""):
 
         init_silver_table_if_needed(spark, branch_name)
 
-        from pyspark.sql.types import StructType, StructField, StringType, DoubleType
+        from pyspark.sql.types import StructType, StructField, StringType, DoubleType, LongType
         bronze_schema = StructType([
+            StructField("source_file_id", LongType(), True),
+            StructField("upload_id", LongType(), True),
+            StructField("source_checksum_sha256", StringType(), True),
+            StructField("dataset_type", StringType(), True),
             StructField("file_nguon", StringType(), True),
             StructField("ma_chi_tieu", StringType(), True),
             StructField("nhom_don_vi", StringType(), True),
@@ -236,6 +270,15 @@ def run_bronze_to_silver(spark, run_id=""):
             StructField("muc_dang_ky_numeric", DoubleType(), True),
             StructField("muc_dat", StringType(), True),
             StructField("muc_dat_numeric", DoubleType(), True),
+            StructField("thoi_gian_kpi", StringType(), True),
+            StructField("ty_le_hoan_thanh_numeric", DoubleType(), True),
+            StructField("so_ho_so", DoubleType(), True),
+            StructField("thoi_gian_xu_ly_tb_gio", DoubleType(), True),
+            StructField("diem_hai_long", DoubleType(), True),
+            StructField("so_loi", DoubleType(), True),
+            StructField("chi_phi_trieu", DoubleType(), True),
+            StructField("nhom_rui_ro", StringType(), True),
+            StructField("ghi_chu", StringType(), True),
             StructField("ket_qua_he_thong", StringType(), True),
             StructField("nguyen_nhan", StringType(), True),
             StructField("hanh_dong_khac_phuc", StringType(), True),
@@ -257,6 +300,10 @@ def run_bronze_to_silver(spark, run_id=""):
             ON t.ma_chi_tieu = s.ma_chi_tieu AND t.quy_danh_gia = s.quy_danh_gia
             WHEN MATCHED THEN
               UPDATE SET
+                t.source_file_id = s.source_file_id,
+                t.upload_id = s.upload_id,
+                t.source_checksum_sha256 = s.source_checksum_sha256,
+                t.dataset_type = s.dataset_type,
                 t.file_nguon = s.file_nguon,
                 t.nhom_don_vi = s.nhom_don_vi,
                 t.noi_dung_muc_tieu = s.noi_dung_muc_tieu,
@@ -265,6 +312,15 @@ def run_bronze_to_silver(spark, run_id=""):
                 t.muc_dang_ky_numeric = s.muc_dang_ky_numeric,
                 t.muc_dat = s.muc_dat,
                 t.muc_dat_numeric = s.muc_dat_numeric,
+                t.thoi_gian_kpi = s.thoi_gian_kpi,
+                t.ty_le_hoan_thanh_numeric = s.ty_le_hoan_thanh_numeric,
+                t.so_ho_so = s.so_ho_so,
+                t.thoi_gian_xu_ly_tb_gio = s.thoi_gian_xu_ly_tb_gio,
+                t.diem_hai_long = s.diem_hai_long,
+                t.so_loi = s.so_loi,
+                t.chi_phi_trieu = s.chi_phi_trieu,
+                t.nhom_rui_ro = s.nhom_rui_ro,
+                t.ghi_chu = s.ghi_chu,
                 t.ket_qua_he_thong = s.ket_qua_he_thong,
                 t.nguyen_nhan = s.nguyen_nhan,
                 t.hanh_dong_khac_phuc = s.hanh_dong_khac_phuc,
@@ -274,14 +330,20 @@ def run_bronze_to_silver(spark, run_id=""):
                 t.thoi_gian_ingest_silver = s.thoi_gian_ingest_silver
             WHEN NOT MATCHED THEN
               INSERT (
+                source_file_id, upload_id, source_checksum_sha256, dataset_type,
                 file_nguon, ma_chi_tieu, nhom_don_vi, quy_danh_gia, noi_dung_muc_tieu,
                 dinh_ky_thu_thap, muc_dang_ky, muc_dang_ky_numeric, muc_dat, muc_dat_numeric,
+                thoi_gian_kpi, ty_le_hoan_thanh_numeric, so_ho_so, thoi_gian_xu_ly_tb_gio,
+                diem_hai_long, so_loi, chi_phi_trieu, nhom_rui_ro, ghi_chu,
                 ket_qua_he_thong, nguyen_nhan, hanh_dong_khac_phuc, minh_chung_type, minh_chung_path, checksum_sha256,
                 thoi_gian_ingest_silver
               )
               VALUES (
+                s.source_file_id, s.upload_id, s.source_checksum_sha256, s.dataset_type,
                 s.file_nguon, s.ma_chi_tieu, s.nhom_don_vi, s.quy_danh_gia, s.noi_dung_muc_tieu,
                 s.dinh_ky_thu_thap, s.muc_dang_ky, s.muc_dang_ky_numeric, s.muc_dat, s.muc_dat_numeric,
+                s.thoi_gian_kpi, s.ty_le_hoan_thanh_numeric, s.so_ho_so, s.thoi_gian_xu_ly_tb_gio,
+                s.diem_hai_long, s.so_loi, s.chi_phi_trieu, s.nhom_rui_ro, s.ghi_chu,
                 s.ket_qua_he_thong, s.nguyen_nhan, s.hanh_dong_khac_phuc, s.minh_chung_type, s.minh_chung_path, s.checksum_sha256,
                 s.thoi_gian_ingest_silver
               )
@@ -292,7 +354,7 @@ def run_bronze_to_silver(spark, run_id=""):
         merge_branch_to_main(spark, branch_name)
         use_main(spark)
 
-        archive_processed_bronze_files(s3_client)
+        archive_processed_bronze_files(s3_client, parquet_contents)
 
         print("\n📊 CHI TIẾT DỮ LIỆU TRONG BẢNG ICEBERG SILVER (main):")
         spark.sql(f"""
@@ -335,12 +397,13 @@ def run_bronze_to_silver(spark, run_id=""):
 def main():
     parser = argparse.ArgumentParser(description="Bronze to Silver")
     parser.add_argument("--run_id", type=str, help="Airflow DAG Run ID", default="")
+    parser.add_argument("--source_file_id", type=int, default=0)
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding='utf-8')
     spark = get_spark_session()
     try:
-        run_bronze_to_silver(spark, args.run_id)
+        run_bronze_to_silver(spark, args.run_id, args.source_file_id)
     finally:
         spark.stop()
 

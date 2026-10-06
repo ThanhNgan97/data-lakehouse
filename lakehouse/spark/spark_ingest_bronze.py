@@ -82,6 +82,15 @@ class KpiRecord(BaseModel):
     ket_qua_he_thong: str
     nguyen_nhan: str
     hanh_dong_khac_phuc: str
+    thoi_gian_kpi: str | None = None
+    ty_le_hoan_thanh_numeric: float | None = None
+    so_ho_so: float | None = None
+    thoi_gian_xu_ly_tb_gio: float | None = None
+    diem_hai_long: float | None = None
+    so_loi: float | None = None
+    chi_phi_trieu: float | None = None
+    nhom_rui_ro: str | None = None
+    ghi_chu: str | None = None
 
 
 def get_s3_client():
@@ -274,6 +283,11 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
         mime_type = mime_map.get(ext, "application/pdf")
         # Sử dụng inline Part bytes trực tiếp, không cần upload Files API và polling!
         file_part = types.Part.from_bytes(data=file_bytes, mime_type=mime_type)
+        prompt += (
+            " Nếu có, giữ riêng các trường mở rộng: thoi_gian_kpi, "
+            "ty_le_hoan_thanh_numeric, so_ho_so, thoi_gian_xu_ly_tb_gio, "
+            "diem_hai_long, so_loi, chi_phi_trieu, nhom_rui_ro và ghi_chu."
+        )
         full_contents = [file_part, prompt]
 
     print(f"🚀 Gửi yêu cầu trích xuất trực tiếp tới Gemini API cho file {file_key}...")
@@ -309,7 +323,16 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
                 item.get("muc_dat", "N/A"),
                 item.get("ket_qua_he_thong", "N/A"),
                 item.get("nguyen_nhan", ""),
-                item.get("hanh_dong_khac_phuc", "")
+                item.get("hanh_dong_khac_phuc", ""),
+                item.get("thoi_gian_kpi"),
+                item.get("ty_le_hoan_thanh_numeric"),
+                item.get("so_ho_so"),
+                item.get("thoi_gian_xu_ly_tb_gio"),
+                item.get("diem_hai_long"),
+                item.get("so_loi"),
+                item.get("chi_phi_trieu"),
+                item.get("nhom_rui_ro"),
+                item.get("ghi_chu"),
             ))
 
             quy_raw = str(quy).upper()
@@ -335,7 +358,7 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
     return rows, quy_danh_gia_final, set(quy_list)
 
 
-def process_single_file(s3_client, file_key):
+def process_single_file(s3_client, file_key, source_file_id=None, upload_id=None, source_checksum=""):
     """Xử lý trích xuất dữ liệu cho 1 file từ S3."""
     ext = os.path.splitext(file_key)[1].lower()
     file_bytes = s3_client.get_object(Bucket=BUCKET_NAME, Key=file_key)["Body"].read()
@@ -370,7 +393,11 @@ def process_single_file(s3_client, file_key):
     quy_danh_gia_final = quy_danh_gia or QUY_DANH_GIA_UNKNOWN
 
     file_extracted = []
-    for ma, noi_dung, dk, m_dk, m_dat, kq, nguyen_nhan, hanh_dong in raw_rows:
+    for row in raw_rows:
+        padded = tuple(row) + (None,) * max(0, 17 - len(row))
+        (ma, noi_dung, dk, m_dk, m_dat, kq, nguyen_nhan, hanh_dong,
+         thoi_gian_kpi, ty_le_hoan_thanh, so_ho_so, thoi_gian_xu_ly,
+         diem_hai_long, so_loi, chi_phi, nhom_rui_ro, ghi_chu) = padded[:17]
         ma_str = str(ma).strip().upper()
         nhom = ma_str.split("-")[0].strip() if "-" in ma_str else ma_str.split(" ")[0].strip()
 
@@ -386,6 +413,10 @@ def process_single_file(s3_client, file_key):
         )
 
         file_extracted.append({
+            "source_file_id": source_file_id,
+            "upload_id": upload_id,
+            "source_checksum_sha256": source_checksum,
+            "dataset_type": "KPI",
             "file_nguon": os.path.basename(file_key),
             "ma_chi_tieu": ma_str,
             "nhom_don_vi": nhom,
@@ -399,6 +430,15 @@ def process_single_file(s3_client, file_key):
             "ket_qua_he_thong": kq_clean,
             "nguyen_nhan": str(nguyen_nhan).strip(),
             "hanh_dong_khac_phuc": str(hanh_dong).strip(),
+            "thoi_gian_kpi": str(thoi_gian_kpi).strip() if thoi_gian_kpi else None,
+            "ty_le_hoan_thanh_numeric": parse_percent_or_number(ty_le_hoan_thanh),
+            "so_ho_so": parse_percent_or_number(so_ho_so),
+            "thoi_gian_xu_ly_tb_gio": parse_percent_or_number(thoi_gian_xu_ly),
+            "diem_hai_long": parse_percent_or_number(diem_hai_long),
+            "so_loi": parse_percent_or_number(so_loi),
+            "chi_phi_trieu": parse_percent_or_number(chi_phi),
+            "nhom_rui_ro": str(nhom_rui_ro).strip() if nhom_rui_ro else None,
+            "ghi_chu": str(ghi_chu).strip() if ghi_chu else None,
             "minh_chung_type": ext.replace(".", "").lower(),
             "minh_chung_path": file_key,
             "checksum_sha256": checksum,
@@ -411,20 +451,21 @@ def process_single_file(s3_client, file_key):
 def main():
     parser = argparse.ArgumentParser(description="Bronze Ingestion")
     parser.add_argument("--run_id", type=str, help="Airflow DAG Run ID", default="")
+    parser.add_argument("--object_key", type=str, default="")
+    parser.add_argument("--source_file_id", type=int, default=None)
+    parser.add_argument("--upload_id", type=int, default=None)
+    parser.add_argument("--source_checksum", type=str, default="")
     args = parser.parse_args()
     
     sys.stdout.reconfigure(encoding="utf-8")
     s3_client = get_s3_client()
     extracted_data = []
-    response = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=SOURCE_PREFIX)
-    if "Contents" not in response:
-        print("Không có file nào trong staging.")
-        sys.exit(0)
-
-    file_keys = [
-        obj["Key"] for obj in response["Contents"] 
-        if not obj["Key"].endswith("/")
-    ]
+    if args.object_key:
+        s3_client.head_object(Bucket=BUCKET_NAME, Key=args.object_key)
+        file_keys = [args.object_key]
+    else:
+        response = s3_client.list_objects_v2(Bucket=BUCKET_NAME, Prefix=SOURCE_PREFIX)
+        file_keys = [obj["Key"] for obj in response.get("Contents", []) if not obj["Key"].endswith("/")]
 
     if not file_keys:
         print("Không có file hợp lệ trong staging.")
@@ -440,7 +481,10 @@ def main():
     start_time = time.time()
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_key = {
-            executor.submit(process_single_file, s3_client, key): key 
+            executor.submit(
+                process_single_file, s3_client, key,
+                args.source_file_id, args.upload_id, args.source_checksum,
+            ): key
             for key in file_keys
         }
         for future in as_completed(future_to_key):
@@ -463,8 +507,9 @@ def main():
         # Lưu dữ liệu thô vừa parse được vào DB để Frontend hiển thị
         save_parsed_data(args.run_id, extracted_data)
         
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_key = f"bronze/data_extracted_{timestamp}.parquet"
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        partition = f"source_file_id={args.source_file_id}" if args.source_file_id else "legacy"
+        output_key = f"bronze/{partition}/data_extracted_{timestamp}.parquet"
 
         df = pd.DataFrame(extracted_data)
         parquet_buffer = io.BytesIO()
@@ -487,7 +532,7 @@ def main():
             for row in extracted_data
         ]
 
-        output_json_key = f"bronze/data_extracted_{timestamp}.json"
+        output_json_key = f"bronze/{partition}/data_extracted_{timestamp}.json"
         json_bytes = json.dumps(json_payload, ensure_ascii=False, indent=2).encode("utf-8")
         s3_client.put_object(
             Bucket=BUCKET_NAME,

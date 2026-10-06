@@ -1,157 +1,347 @@
+"""File upload, deduplication and Airflow pipeline status endpoints."""
+
 import logging
+import os
+import json
+from urllib.parse import quote
+
 import requests
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
-from api.dependencies import get_current_user
-from db.database import get_db
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from db.models import UploadHistory, User
+
+from api.dependencies import get_current_user
+from core.config import (
+    AIRFLOW_WEBSERVER_URL, MINIO_BUCKET_NAME, SUPERSET_PUBLIC_URL,
+    SUPERSET_AUTO_SYNC, SUPERSET_DATABASE_ID, SUPERSET_INTERNAL_URL,
+    SUPERSET_PASSWORD, SUPERSET_USERNAME,
+)
+from db.database import get_db
 from db.minio_client import minio_client
-from core.config import MINIO_BUCKET_NAME
-from core.config import AIRFLOW_WEBSERVER_URL
+from db.models import DashboardRegistry, DashboardSpec, SourceFile, UploadHistory, User
+from services.auto_dashboard import build_dashboard_spec, registry_scope
+from services.file_identity import duplicate_action, hash_stream
+from services.superset_generator import SupersetClient, sync_dashboard_spec
+
 router = APIRouter()
+
+
+def _dashboard_url(
+    key: str | None,
+    source_file_id: int | None = None,
+    chart_ids: list[int] | None = None,
+) -> str | None:
+    if not key:
+        return None
+    suffix = "?standalone=3"
+    if source_file_id:
+        filters = {
+            str(chart_id): {"source_file_id": [source_file_id]}
+            for chart_id in (chart_ids or [])
+        }
+        suffix += f"&source_file_id={source_file_id}"
+        if filters:
+            suffix += f"&preselect_filters={quote(json.dumps(filters, separators=(',', ':')))}"
+    return f"{SUPERSET_PUBLIC_URL.rstrip('/')}/superset/dashboard/{key}/{suffix}"
+
+
+def _registry_for_source(db: Session, source: SourceFile | None) -> DashboardRegistry | None:
+    if not source:
+        return None
+    stored = (
+        db.query(DashboardSpec).filter(DashboardSpec.source_file_id == source.id)
+        .order_by(DashboardSpec.created_at.desc()).first()
+    )
+    if stored:
+        scope = registry_scope(stored.dataset_type, stored.schema_fingerprint, source.id)
+        registry = db.query(DashboardRegistry).filter(DashboardRegistry.dataset_type == scope).first()
+        if registry:
+            return registry
+    return db.query(DashboardRegistry).filter(DashboardRegistry.dataset_type == source.dataset_type).first()
+
+
+def _registry_chart_ids(registry: DashboardRegistry | None) -> list[int]:
+    return list(((registry.resources or {}).get("charts") or {}).values()) if registry else []
+
+
+def _filter_options_for_source(db: Session, source_file_id: int) -> dict[str, list]:
+    stored = (
+        db.query(DashboardSpec).filter(DashboardSpec.source_file_id == source_file_id)
+        .order_by(DashboardSpec.created_at.desc()).first()
+    )
+    if not stored:
+        return {}
+    spec = stored.spec_json or {}
+    allowed = set(spec.get("filters", [])) | {"quy_danh_gia", "thoi_gian_kpi"}
+    options = {}
+    for field in spec.get("fields", []):
+        name = field.get("name")
+        if name not in allowed:
+            continue
+        values = [item.get("value") for item in field.get("top_values", []) if item.get("value") is not None]
+        if values:
+            options[name] = values
+    return options
+
+
 @router.get("/")
 def read_root():
     return {"message": "Welcome to the Lakehouse API!"}
+
+
+def _ensure_dashboard_spec(db: Session, event: UploadHistory, records: list[dict]) -> None:
+    if not event.source_file_id or not records:
+        return
+    existing = db.query(DashboardSpec).filter(DashboardSpec.source_file_id == event.source_file_id).first()
+    if existing:
+        return
+    spec = build_dashboard_spec(records, source_file_id=event.source_file_id)
+    if spec["dataset_type"] == "UNKNOWN":
+        event.dashboard_status = "requires_review"
+        return
+    db.add(DashboardSpec(
+        dataset_type=spec["dataset_type"], source_file_id=event.source_file_id,
+        spec_version=spec["spec_version"], schema_fingerprint=spec["schema_fingerprint"],
+        spec_json=spec, quality_score=spec["quality_score"],
+    ))
+    scope = registry_scope(spec["dataset_type"], spec["schema_fingerprint"], event.source_file_id)
+    registry = db.query(DashboardRegistry).filter(DashboardRegistry.dataset_type == scope).first()
+    if not registry:
+        registry = DashboardRegistry(dataset_type=scope, dashboard_key=spec["dashboard_key"])
+        db.add(registry)
+    if registry.schema_fingerprint != spec["schema_fingerprint"]:
+        registry.schema_fingerprint = spec["schema_fingerprint"]
+        registry.spec_version = spec["spec_version"]
+        registry.sync_status = "pending"
+    source = db.query(SourceFile).filter(SourceFile.id == event.source_file_id).first()
+    if source:
+        source.dataset_type = spec["dataset_type"]
+        source.classification_confidence = spec["classification"]["confidence"]
+    event.dashboard_key = registry.dashboard_key
+    event.dashboard_status = "spec_ready"
+    if SUPERSET_AUTO_SYNC:
+        try:
+            sync_dashboard_spec(
+                SupersetClient(SUPERSET_INTERNAL_URL, SUPERSET_USERNAME, SUPERSET_PASSWORD),
+                spec, registry, SUPERSET_DATABASE_ID,
+            )
+            event.dashboard_status = "ready"
+        except Exception as exc:
+            registry.sync_status = "failed"
+            registry.last_error = str(exc)
+            event.dashboard_status = "failed"
+
 
 @router.post("/upload")
 @router.post("/upload/")
 async def upload_file(
     file: UploadFile = File(...),
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    force_reprocess: bool = Form(False),
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    """Store one unique payload and start one isolated Airflow run."""
+    user_id = current_user.id if hasattr(current_user, "id") else current_user.get("id")
+    safe_filename = os.path.basename(file.filename or "upload.bin").replace("\\", "_").replace("/", "_")
+    source_file = None
     try:
-       
-        # Mọi file người dùng nạp vào đều phải qua tầng Staging.
-        object_name = f"staging/{file.filename}"
+        checksum, file_size = hash_stream(file.file)
+        source_file = db.query(SourceFile).filter(SourceFile.checksum_sha256 == checksum).first()
+        action = duplicate_action(source_file.processing_status if source_file else None, force_reprocess)
+        if source_file and action == "already_processed":
+            registry = _registry_for_source(db, source_file)
+            event = UploadHistory(
+                user_id=user_id, source_file_id=source_file.id, filename=safe_filename,
+                file_size_bytes=file_size, file_type=file.content_type,
+                s3_path=source_file.storage_path or "", status="Already processed",
+                pipeline_status="already_processed", dashboard_status="ready" if registry else "pending",
+                dashboard_key=registry.dashboard_key if registry else None,
+                metadata_info={"checksum_sha256": checksum, "duplicate": True},
+            )
+            db.add(event)
+            db.commit()
+            db.refresh(event)
+            return {
+                "status": "already_processed", "upload_id": event.id,
+                "source_file_id": source_file.id, "dataset_type": source_file.dataset_type,
+                "dashboard_key": registry.dashboard_key if registry else None,
+                "dashboard_url": _dashboard_url(
+                    registry.dashboard_key if registry else None,
+                    source_file.id,
+                    _registry_chart_ids(registry),
+                ),
+                "message": "Nội dung file này đã được xử lý trước đó.",
+            }
 
-        file.file.seek(0, 2)
-        file_size = file.file.tell()
-        file.file.seek(0)
+        if source_file and action == "already_processing":
+            event = UploadHistory(
+                user_id=user_id, source_file_id=source_file.id, filename=safe_filename,
+                file_size_bytes=file_size, file_type=file.content_type,
+                s3_path=source_file.storage_path or "", status="Already processing",
+                pipeline_status="already_processing", dashboard_status="pending",
+                metadata_info={"checksum_sha256": checksum, "duplicate": True},
+            )
+            db.add(event)
+            db.commit()
+            db.refresh(event)
+            return {
+                "status": "already_processing", "upload_id": event.id,
+                "source_file_id": source_file.id,
+                "message": "File này đang được xử lý trong một pipeline khác.",
+            }
 
-   
-        minio_client.put_object(
-            bucket_name=MINIO_BUCKET_NAME,
-            object_name=object_name,
-            data=file.file,
-            length=file_size
+        if not source_file:
+            inserted_here = True
+            source_file = SourceFile(
+                checksum_sha256=checksum, original_filename=safe_filename,
+                file_size_bytes=file_size, mime_type=file.content_type,
+                dataset_type="UNKNOWN", processing_status="pending",
+            )
+            db.add(source_file)
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                source_file = db.query(SourceFile).filter(SourceFile.checksum_sha256 == checksum).one()
+                inserted_here = False
+            db.refresh(source_file)
+            if not inserted_here and source_file.processing_status in {"pending", "uploaded", "running"}:
+                event = UploadHistory(
+                    user_id=user_id, source_file_id=source_file.id, filename=safe_filename,
+                    file_size_bytes=file_size, file_type=file.content_type,
+                    s3_path=source_file.storage_path or "", status="Already processing",
+                    pipeline_status="already_processing", dashboard_status="pending",
+                    metadata_info={"checksum_sha256": checksum, "duplicate": True},
+                )
+                db.add(event)
+                db.commit()
+                db.refresh(event)
+                return {
+                    "status": "already_processing", "upload_id": event.id,
+                    "source_file_id": source_file.id,
+                    "message": "File này đang được xử lý trong một pipeline khác.",
+                }
+
+        object_name = f"staging/{source_file.id}/{checksum[:12]}/{safe_filename}"
+        minio_client.put_object(bucket_name=MINIO_BUCKET_NAME, object_name=object_name, data=file.file, length=file_size)
+        source_file.storage_path = object_name
+        source_file.processing_status = "uploaded"
+        event = UploadHistory(
+            user_id=user_id, source_file_id=source_file.id, filename=safe_filename,
+            file_size_bytes=file_size, file_type=file.content_type, s3_path=object_name,
+            metadata_info={
+                "source": "api", "bucket": MINIO_BUCKET_NAME,
+                "checksum_sha256": checksum, "force_reprocess": force_reprocess,
+            },
+            status="Uploaded", pipeline_status="pending", dashboard_status="pending",
         )
-
-        # Lưu lịch sử upload vào DB
-        user_id = current_user.id if hasattr(current_user, "id") else current_user.get("id")
-        
-        history_record = UploadHistory(
-            user_id=user_id,
-            filename=file.filename,
-            file_size_bytes=file_size,
-            file_type=file.content_type,
-            s3_path=object_name,
-            metadata_info={"source": "api", "bucket": MINIO_BUCKET_NAME},
-            status="Uploaded"
-        )
-        db.add(history_record)
+        db.add(event)
         db.commit()
-
-        # Trigger Airflow Pipeline
-       
+        db.refresh(event)
 
         airflow_url = f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/lakehouse_pipeline/dagRuns"
         dag_run_id = None
         try:
-            # Assuming airflow-init sets up admin user with 'airflow:airflow'
-            resp = requests.post(airflow_url, json={}, auth=("airflow", "airflow"), timeout=5)
-            if resp.status_code in [200, 201]:
-                logging.info("Airflow pipeline triggered successfully.")
-                dag_run_id = resp.json().get("dag_run_id")
-                history_record.dag_run_id = dag_run_id
-                history_record.pipeline_status = "running"
-                db.commit()
+            response = requests.post(
+                airflow_url,
+                json={"conf": {"source_file_id": source_file.id, "upload_id": event.id,
+                      "object_key": object_name, "checksum_sha256": checksum}},
+                auth=("airflow", "airflow"), timeout=5,
+            )
+            if response.status_code in (200, 201):
+                dag_run_id = response.json().get("dag_run_id")
+                event.dag_run_id = dag_run_id
+                event.pipeline_status = "running"
+                source_file.processing_status = "running"
             else:
-                logging.warning(f"Failed to trigger Airflow pipeline [{resp.status_code}]: {resp.text}")
-                history_record.pipeline_status = "trigger_failed"
-                db.commit()
-        except Exception as e:
-            logging.error(f"Error triggering Airflow pipeline at {airflow_url}: {e}")
-            history_record.pipeline_status = "unreachable"
-            db.commit()
-
+                event.pipeline_status = "trigger_failed"
+                source_file.processing_status = "failed"
+                logging.warning("Airflow trigger failed [%s]: %s", response.status_code, response.text)
+        except Exception as exc:
+            event.pipeline_status = "unreachable"
+            source_file.processing_status = "failed"
+            logging.error("Unable to trigger Airflow: %s", exc)
+        db.commit()
         return {
-            "message": f"Đã đẩy trực tiếp file {file.filename} vào trạm {object_name} của MinIO và kích hoạt pipeline!",
-            "dag_run_id": dag_run_id
+            "status": "processing", "upload_id": event.id, "source_file_id": source_file.id,
+            "force_reprocess": force_reprocess,
+            "checksum_sha256": checksum, "dag_run_id": dag_run_id,
+            "message": f"Đã tải file {safe_filename} và kích hoạt pipeline.",
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi đẩy file  {str(e)}")
+    except Exception as exc:
+        db.rollback()
+        if source_file and source_file.id:
+            failed_source = db.query(SourceFile).filter(SourceFile.id == source_file.id).first()
+            if failed_source and failed_source.processing_status != "success":
+                failed_source.processing_status = "failed"
+                db.commit()
+        raise HTTPException(status_code=500, detail=f"Lỗi tải file: {exc}") from exc
 
-@router.get("/upload/history", summary="Lấy lịch sử tải lên dữ liệu")
-async def get_upload_history(
-    limit: int = 100,
-    db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
-):
-    """
-    Lấy danh sách các file đã được upload lên hệ thống.
-    Kèm theo thông tin người upload, metadata, kích thước...
-    """
+
+@router.get("/upload/history")
+async def get_upload_history(limit: int = 100, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     try:
         histories = db.query(UploadHistory).join(User, UploadHistory.user_id == User.id).order_by(UploadHistory.uploaded_at.desc()).limit(limit)
-        return [record.to_dict() for record in histories]
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi lấy lịch sử: {str(e)}")
+        result = []
+        for record in histories:
+            item = record.to_dict()
+            if record.dashboard_key and record.source_file_id:
+                source = db.query(SourceFile).filter(SourceFile.id == record.source_file_id).first()
+                registry = _registry_for_source(db, source)
+                chart_ids = _registry_chart_ids(registry)
+                item["dashboard_url"] = _dashboard_url(record.dashboard_key, record.source_file_id, chart_ids)
+                item["dashboard_all_url"] = _dashboard_url(record.dashboard_key)
+                item["filter_options"] = _filter_options_for_source(db, record.source_file_id)
+            result.append(item)
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Lỗi lấy lịch sử: {exc}") from exc
 
-@router.get("/upload/pipeline-status/{dag_run_id}", summary="Lấy trạng thái step-by-step của Pipeline")
-async def get_pipeline_status(
-    dag_run_id: str,
-    db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
-):
-    """
-    Gọi Airflow API để lấy trạng thái của DAG run và các task bên trong.
-    """
+
+@router.get("/upload/pipeline-status/{dag_run_id}")
+async def get_pipeline_status(dag_run_id: str, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     airflow_base = f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/lakehouse_pipeline/dagRuns/{dag_run_id}"
     try:
-        # Lấy trạng thái tổng quan DAG run
-        resp_dag = requests.get(airflow_base, auth=("airflow", "airflow"), timeout=5)
-        state = "unknown"
-        if resp_dag.status_code == 200:
-            state = resp_dag.json().get("state", "unknown")
-            
-        # Lấy trạng thái các task (taskInstances)
-        tasks = []
-        resp_tasks = requests.get(f"{airflow_base}/taskInstances", auth=("airflow", "airflow"), timeout=5)
-        if resp_tasks.status_code == 200:
-            task_instances = resp_tasks.json().get("task_instances", [])
-            for t in task_instances:
-                tasks.append({
-                    "task_id": t.get("task_id"),
-                    "state": t.get("state"),
-                    "start_date": t.get("start_date"),
-                    "end_date": t.get("end_date")
-                })
-        
-        # Cập nhật pipeline_status vào DB (nếu chưa bị set cứng từ Spark thành failed)
-        record = db.query(UploadHistory).filter(UploadHistory.dag_run_id == dag_run_id).first()
-        
-        # Nếu Spark đã đánh dấu failed trong DB (kèm error_message), ghi đè state bằng failed 
-        # và lấy thông báo lỗi ra trả về FE.
+        dag_response = requests.get(airflow_base, auth=("airflow", "airflow"), timeout=5)
+        state = dag_response.json().get("state", "unknown") if dag_response.status_code == 200 else "unknown"
+        task_response = requests.get(f"{airflow_base}/taskInstances", auth=("airflow", "airflow"), timeout=5)
+        tasks = [{"task_id": t.get("task_id"), "state": t.get("state"), "start_date": t.get("start_date"), "end_date": t.get("end_date")} for t in task_response.json().get("task_instances", [])] if task_response.status_code == 200 else []
+        event = db.query(UploadHistory).filter(UploadHistory.dag_run_id == dag_run_id).first()
         error_message = None
         parsed_data = None
-        if record:
-            if record.pipeline_status == "failed" and record.metadata_info:
+        if event:
+            metadata = event.metadata_info or {}
+            if event.pipeline_status == "failed":
                 state = "failed"
-                error_message = record.metadata_info.get("error_message")
-            elif state != "unknown" and record.pipeline_status != "failed":
-                record.pipeline_status = state
-                db.commit()
-                
-            if record.metadata_info:
-                parsed_data = record.metadata_info.get("parsed_data")
-            
+                error_message = metadata.get("error_message")
+                if event.source_file_id:
+                    failed_source = db.query(SourceFile).filter(SourceFile.id == event.source_file_id).first()
+                    if failed_source:
+                        failed_source.processing_status = "failed"
+            elif state != "unknown":
+                event.pipeline_status = state
+            parsed_data = metadata.get("parsed_data")
+            if state == "success" and event.source_file_id:
+                source_file = db.query(SourceFile).filter(SourceFile.id == event.source_file_id).first()
+                if source_file:
+                    source_file.processing_status = "success"
+                _ensure_dashboard_spec(db, event, parsed_data or [])
+            db.commit()
+        source = db.query(SourceFile).filter(SourceFile.id == event.source_file_id).first() if event else None
+        registry = _registry_for_source(db, source)
         return {
-            "dag_run_id": dag_run_id,
-            "state": state,
-            "tasks": tasks,
-            "error_message": error_message,
-            "parsed_data": parsed_data
+            "dag_run_id": dag_run_id, "state": state, "tasks": tasks,
+            "error_message": error_message, "parsed_data": parsed_data,
+            "upload_id": event.id if event else None, "source_file_id": event.source_file_id if event else None,
+            "dashboard_status": event.dashboard_status if event else None,
+            "dashboard_key": event.dashboard_key if event else None,
+            "dashboard_all_url": _dashboard_url(event.dashboard_key if event else None),
+            "filename": event.filename if event else None,
+            "dashboard_url": _dashboard_url(
+                event.dashboard_key if event else None,
+                event.source_file_id if event else None,
+                _registry_chart_ids(registry),
+            ),
         }
-    except Exception as e:
-        return {"state": "unreachable", "error": str(e), "tasks": []}
+    except Exception as exc:
+        return {"state": "unreachable", "error": str(exc), "tasks": []}

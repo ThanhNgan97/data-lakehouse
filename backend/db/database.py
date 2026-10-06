@@ -2,9 +2,8 @@ import os
 import logging
 from pathlib import Path
 from urllib.parse import quote_plus
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, declarative_base
-from core.security import get_password_hash
 
 # Setup Base for ORM models
 Base = declarative_base()
@@ -37,8 +36,20 @@ def get_db():
 def init_db():
     """Tự động tạo các bảng và seed tài khoản mặc định vào database."""
     try:
-        from db.models import User, UploadHistory
+        # Authentication dependencies are only needed while seeding users.
+        # Keeping this import local lets Airflow reuse the DB models without
+        # installing the API's JWT stack.
+        from core.security import get_password_hash
+        from db.models import User, UploadHistory, DatasetRegistry, DashboardRegistry
         Base.metadata.create_all(bind=engine)
+
+        # create_all does not add columns to an existing table. These additive,
+        # idempotent statements keep older local databases compatible.
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS source_file_id INTEGER REFERENCES source_files(id)"))
+            conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_status VARCHAR(50) DEFAULT 'pending'"))
+            conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_key VARCHAR(255)"))
+            conn.execute(text("ALTER TABLE dashboard_registry ADD COLUMN IF NOT EXISTS resources JSONB DEFAULT '{}'::jsonb"))
     
 
         db = SessionLocal()
@@ -66,6 +77,24 @@ def init_db():
                 db.add(normal_user)
                 db.commit()
                 logging.info("Default users (admin, canbo_truongA) created successfully.")
+
+            kpi_registry = db.query(DatasetRegistry).filter(DatasetRegistry.dataset_type == "KPI").first()
+            if not kpi_registry:
+                db.add(DatasetRegistry(
+                    dataset_type="KPI",
+                    required_fields=["ma_chi_tieu", "muc_dat_numeric"],
+                    optional_fields=["nhom_don_vi", "quy_danh_gia", "muc_dang_ky_numeric", "ket_qua_he_thong"],
+                    canonical_schema={
+                        "ma_chi_tieu": "identifier", "nhom_don_vi": "dimension",
+                        "quy_danh_gia": "time", "muc_dang_ky_numeric": "target",
+                        "muc_dat_numeric": "actual", "ket_qua_he_thong": "status",
+                    },
+                    gold_table="gold.kpi_chi_tiet_dashboard",
+                ))
+            dashboard = db.query(DashboardRegistry).filter(DashboardRegistry.dataset_type == "KPI").first()
+            if not dashboard:
+                db.add(DashboardRegistry(dataset_type="KPI", dashboard_key="auto-kpi-dashboard"))
+            db.commit()
         finally:
             db.close()
     except Exception as e:

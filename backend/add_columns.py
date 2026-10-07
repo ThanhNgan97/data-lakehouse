@@ -31,6 +31,14 @@ def migrate() -> None:
             "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_key VARCHAR(255)"
         ))
         connection.execute(text(
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS "
+            "import_job_id INTEGER REFERENCES import_jobs(id)"
+        ))
+        connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_upload_history_import_job_id "
+            "ON upload_history (import_job_id)"
+        ))
+        connection.execute(text(
             "ALTER TABLE dashboard_registry ADD COLUMN IF NOT EXISTS resources JSONB DEFAULT '{}'::jsonb"
         ))
     print("Auto Dashboard schema migration completed.")

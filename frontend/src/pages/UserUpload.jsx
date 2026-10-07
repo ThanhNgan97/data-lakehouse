@@ -108,6 +108,10 @@ const UserUpload = () => {
   const [selectedQuarter, setSelectedQuarter] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
   const [forceReprocess, setForceReprocess] = useState(false);
+  const [inputMode, setInputMode] = useState("upload");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [urlManifest, setUrlManifest] = useState(null);
+  const [urlBusy, setUrlBusy] = useState(false);
   const pollingRef = useRef(null);
   const selectedUploadRef = useRef(null);
 
@@ -286,6 +290,37 @@ const UserUpload = () => {
     e.preventDefault();
     setIsDragging(true);
   };
+
+  const scanSourceUrl = async () => {
+    setUploadError("");
+    setUploadStatus("");
+    setUrlManifest(null);
+    setUrlBusy(true);
+    try {
+      const res = await axios.post(`${API_URL}/imports/url/scan`, { url: sourceUrl }, { headers: authHeader() });
+      setUrlManifest(res.data);
+    } catch (err) {
+      setUploadError(err.response?.data?.detail || "Không thể quét URL nguồn.");
+    } finally {
+      setUrlBusy(false);
+    }
+  };
+
+  const importSourceUrl = async () => {
+    setUploadError("");
+    setUrlBusy(true);
+    try {
+      const res = await axios.post(`${API_URL}/imports/url`, { url: sourceUrl }, { headers: authHeader() });
+      setUploadStatus(res.data.message || "Đã tạo tác vụ nhập dữ liệu từ URL.");
+      setUrlManifest(null);
+      if (res.data.dag_run_id) pollPipelineStatus(res.data.dag_run_id);
+      fetchHistory(res.data.upload_id);
+    } catch (err) {
+      setUploadError(err.response?.data?.detail || "Không thể nhập dữ liệu từ URL.");
+    } finally {
+      setUrlBusy(false);
+    }
+  };
   const onDragLeave = (e) => {
     e.preventDefault();
     setIsDragging(false);
@@ -345,6 +380,50 @@ const UserUpload = () => {
                 Hệ thống sẽ tự động đưa vào Bronze Zone và kích hoạt Pipeline
               </p>
             </div>
+
+            <div className="mb-4 grid grid-cols-2 rounded-xl bg-ink-50 p-1 text-xs font-semibold">
+              <button type="button" onClick={() => setInputMode("upload")}
+                className={`rounded-lg px-3 py-2 transition ${inputMode === "upload" ? "bg-white text-cobalt-700 shadow-sm" : "text-ink-500"}`}>
+                Upload file
+              </button>
+              <button type="button" onClick={() => setInputMode("url")}
+                className={`rounded-lg px-3 py-2 transition ${inputMode === "url" ? "bg-white text-cobalt-700 shadow-sm" : "text-ink-500"}`}>
+                Import từ URL
+              </button>
+            </div>
+
+            {inputMode === "url" ? (
+              <div className="flex-1 rounded-[22px] border border-ink-100 bg-ink-50/40 p-4">
+                <label className="block text-xs font-semibold text-ink-700">
+                  Source URL
+                  <input type="url" value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); setUrlManifest(null); }}
+                    placeholder="https://example.com/data/report.pdf"
+                    className="mt-2 w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-cobalt-400 focus:ring-2 focus:ring-cobalt-100" />
+                </label>
+                <p className="mt-2 text-[11px] text-ink-400">MVP hỗ trợ file HTTP/HTTPS trực tiếp: PDF, DOCX, CSV, XLSX, JSON.</p>
+                {!urlManifest ? (
+                  <button type="button" disabled={!sourceUrl || urlBusy} onClick={scanSourceUrl}
+                    className="mt-4 w-full rounded-xl bg-cobalt-600 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
+                    {urlBusy ? "Đang quét..." : "Scan"}
+                  </button>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-ink-100 bg-white p-3">
+                    <p className="text-xs font-semibold text-ink-800">Tìm thấy {urlManifest.discovered_count} file · Có thể import {urlManifest.accepted_count}</p>
+                    {urlManifest.files.map((file) => (
+                      <div key={file.source_url} className="mt-2 flex items-center justify-between gap-3 text-xs">
+                        <span className="truncate text-ink-700">{file.supported ? "✓" : "✕"} {file.name}</span>
+                        <span className="shrink-0 text-ink-400">{file.size ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : "—"}</span>
+                      </div>
+                    ))}
+                    <button type="button" disabled={!urlManifest.accepted_count || urlBusy} onClick={importSourceUrl}
+                      className="mt-3 w-full rounded-xl bg-cobalt-600 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
+                      {urlBusy ? "Đang import..." : `Import ${urlManifest.accepted_count} file`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+            <>
 
             <input
               type="file"
@@ -413,6 +492,8 @@ const UserUpload = () => {
                 <span className="ml-1 text-ink-400">(bỏ qua kiểm tra file đã xử lý)</span>
               </span>
             </label>
+            </>
+            )}
 
             {uploadStatus && (
               <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-sm flex items-start gap-2.5">

@@ -284,7 +284,18 @@ def run_bronze_to_silver(spark, run_id="", source_file_id=0):
             StructField("hanh_dong_khac_phuc", StringType(), True),
             StructField("minh_chung_type", StringType(), True),
             StructField("minh_chung_path", StringType(), True),
-            StructField("checksum_sha256", StringType(), True)
+            StructField("checksum_sha256", StringType(), True),
+            # Sprint 1 compatibility envelope. Silver does not promote these
+            # fields yet; declaring them prevents the Bronze reader from
+            # dropping them before Registry/semantic promotion is introduced.
+            StructField("raw_record_json", StringType(), True),
+            StructField("canonical_fields_json", StringType(), True),
+            StructField("extra_fields_json", StringType(), True),
+            StructField("field_mappings_json", StringType(), True),
+            StructField("mapping_conflicts_json", StringType(), True),
+            StructField("extraction_version", StringType(), True),
+            StructField("mapping_version", StringType(), True),
+            StructField("raw_record_hash", StringType(), True)
         ])
         
         df_bronze = spark.read.schema(bronze_schema).parquet(bronze_parquet_path)

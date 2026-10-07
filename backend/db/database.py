@@ -49,6 +49,8 @@ def init_db():
             conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS source_file_id INTEGER REFERENCES source_files(id)"))
             conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_status VARCHAR(50) DEFAULT 'pending'"))
             conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS dashboard_key VARCHAR(255)"))
+            conn.execute(text("ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS import_job_id INTEGER REFERENCES import_jobs(id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_upload_history_import_job_id ON upload_history (import_job_id)"))
             conn.execute(text("ALTER TABLE dashboard_registry ADD COLUMN IF NOT EXISTS resources JSONB DEFAULT '{}'::jsonb"))
     
 

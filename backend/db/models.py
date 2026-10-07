@@ -42,6 +42,7 @@ class UploadHistory(Base):
     dag_run_id = Column(String(255), nullable=True)
     pipeline_status = Column(String(50), default="pending", nullable=True)
     source_file_id = Column(Integer, ForeignKey("source_files.id"), index=True, nullable=True)
+    import_job_id = Column(Integer, ForeignKey("import_jobs.id"), index=True, nullable=True)
     dashboard_status = Column(String(50), default="pending", nullable=True)
     dashboard_key = Column(String(255), nullable=True)
     uploaded_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -63,10 +64,32 @@ class UploadHistory(Base):
             "dag_run_id": self.dag_run_id,
             "pipeline_status": self.pipeline_status,
             "source_file_id": self.source_file_id,
+            "import_job_id": self.import_job_id,
             "dashboard_status": self.dashboard_status,
             "dashboard_key": self.dashboard_key,
             "uploaded_at": self.uploaded_at.isoformat() if self.uploaded_at else None,
         }
+
+
+class ImportJob(Base):
+    """One user action that can produce one or more independently processed files."""
+
+    __tablename__ = "import_jobs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    input_type = Column(String(20), nullable=False)  # UPLOAD or URL
+    source_url = Column(String(2048), nullable=True)
+    provider = Column(String(50), nullable=True)
+    recursive = Column(Boolean, default=False, nullable=False)
+    status = Column(String(50), default="discovered", nullable=False)
+    discovered_count = Column(Integer, default=0, nullable=False)
+    accepted_count = Column(Integer, default=0, nullable=False)
+    success_count = Column(Integer, default=0, nullable=False)
+    failed_count = Column(Integer, default=0, nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class SourceFile(Base):

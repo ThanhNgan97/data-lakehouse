@@ -25,6 +25,8 @@ from pydantic import BaseModel
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from kpi_dynamic_schema import KPI_ALIASES, KPI_CANONICAL_FIELDS, REQUIRED_KPI_FIELDS, separate_fields
+
 from db_utils import update_pipeline_error, save_parsed_data
 
 from google import genai
@@ -91,6 +93,15 @@ class KpiRecord(BaseModel):
     chi_phi_trieu: float | None = None
     nhom_rui_ro: str | None = None
     ghi_chu: str | None = None
+
+
+LEGACY_ROW_FIELDS = (
+    "ma_chi_tieu", "noi_dung_muc_tieu", "dinh_ky_thu_thap", "muc_dang_ky",
+    "muc_dat", "ket_qua_he_thong", "nguyen_nhan", "hanh_dong_khac_phuc",
+    "thoi_gian_kpi", "ty_le_hoan_thanh_numeric", "so_ho_so",
+    "thoi_gian_xu_ly_tb_gio", "diem_hai_long", "so_loi", "chi_phi_trieu",
+    "nhom_rui_ro", "ghi_chu",
+)
 
 
 def get_s3_client():
@@ -210,16 +221,22 @@ def extract_table_from_docx_fast(file_bytes: bytes):
                         return val if val else default
                     return default
 
-                extracted_rows.append((
-                    ma_val,
-                    get_c("noi_dung", "N/A"),
-                    get_c("dinh_ky", "N/A"),
-                    get_c("muc_dang_ky", "N/A"),
-                    get_c("muc_dat", "N/A"),
-                    get_c("ket_qua", "N/A"),
-                    get_c("nguyen_nhan", ""),
-                    get_c("hanh_dong", "")
-                ))
+                raw_record = {
+                    "ma_chi_tieu": ma_val,
+                    "quy_danh_gia": quy_danh_gia_candidate or "N/A",
+                    "noi_dung_muc_tieu": get_c("noi_dung", "N/A"),
+                    "dinh_ky_thu_thap": get_c("dinh_ky", "N/A"),
+                    "muc_dang_ky": get_c("muc_dang_ky", "N/A"),
+                    "muc_dat": get_c("muc_dat", "N/A"),
+                    "ket_qua_he_thong": get_c("ket_qua", "N/A"),
+                    "nguyen_nhan": get_c("nguyen_nhan", ""),
+                    "hanh_dong_khac_phuc": get_c("hanh_dong", ""),
+                }
+                mapped_indexes = set(col_map.values())
+                for idx, header in enumerate(headers):
+                    if idx not in mapped_indexes and header and idx < len(cell_texts):
+                        raw_record[header] = cell_texts[idx]
+                extracted_rows.append(raw_record)
 
         if extracted_rows:
             print(f"⚡ [Fast Native Parser] Đã trích xuất thành công {len(extracted_rows)} dòng từ DOCX trong < 0.05s!")
@@ -267,6 +284,10 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
         "3. Nếu không có giá trị ở ô nào, trả về 'N/A' hoặc chuỗi rỗng. "
         "4. Đảm bảo trích xuất đầy đủ tất cả các trang, không bỏ sót dòng nào."
     )
+    prompt += (
+        " IMPORTANT: return every source table column in each row object, including unknown columns. "
+        "Do not discard a field merely because it is absent from the known KPI schema."
+    )
 
     if ext == ".docx":
         file_text = extract_text_from_docx(file_bytes)
@@ -297,7 +318,6 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
             contents=full_contents,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=list[KpiRecord],
                 temperature=0.0,
             )
         )
@@ -305,35 +325,25 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
     response = retry_with_backoff(make_api_call, max_retries=3, initial_delay=5)
     raw_json = response.text
     data = json.loads(raw_json)
+    if isinstance(data, dict):
+        data = data.get("records") or data.get("rows") or data.get("data") or []
+    if not isinstance(data, list):
+        raise ValueError("Gemini response must be a JSON array of row objects")
 
     print(f"✅ Đã nhận kết quả JSON từ Gemini cho {file_key}")
 
     rows = []
     quy_list = []
     for item in data:
-        ma = item.get("ma_chi_tieu", "N/A")
-        quy = item.get("quy_danh_gia", "N/A")
+        if not isinstance(item, dict):
+            continue
+        quy = item.get("quy_danh_gia", item.get("ky_danh_gia", item.get("quy", "N/A")))
 
-        if str(ma).strip() != "" and str(ma) != "N/A":
-            rows.append((
-                ma,
-                item.get("noi_dung_muc_tieu", "N/A"),
-                item.get("dinh_ky_thu_thap", "N/A"),
-                item.get("muc_dang_ky", "N/A"),
-                item.get("muc_dat", "N/A"),
-                item.get("ket_qua_he_thong", "N/A"),
-                item.get("nguyen_nhan", ""),
-                item.get("hanh_dong_khac_phuc", ""),
-                item.get("thoi_gian_kpi"),
-                item.get("ty_le_hoan_thanh_numeric"),
-                item.get("so_ho_so"),
-                item.get("thoi_gian_xu_ly_tb_gio"),
-                item.get("diem_hai_long"),
-                item.get("so_loi"),
-                item.get("chi_phi_trieu"),
-                item.get("nhom_rui_ro"),
-                item.get("ghi_chu"),
-            ))
+        # Required-field validation happens after deterministic alias mapping.
+        # Keeping every dictionary here prevents aliases/unknown fields from
+        # being discarded before the Extraction Envelope is created.
+        if item:
+            rows.append(dict(item))
 
             quy_raw = str(quy).upper()
             quy_match = re.search(r"(?:Q|QUÝ|QUY)\s*([1-4])\s*(?:/|-|NĂM|NAM)\s*(\d{4})", quy_raw)
@@ -356,6 +366,16 @@ def parse_with_gemini(file_bytes: bytes, ext: str, file_key: str):
         quy_danh_gia_final = max(set(quy_list), key=quy_list.count)
 
     return rows, quy_danh_gia_final, set(quy_list)
+
+
+def raw_record_from_parser_row(row, default_period: str) -> dict:
+    """Adapt legacy tuple parsers while preserving dictionary fields from Gemini."""
+    if isinstance(row, dict):
+        return dict(row)
+    values = tuple(row) + (None,) * max(0, len(LEGACY_ROW_FIELDS) - len(row))
+    raw_record = dict(zip(LEGACY_ROW_FIELDS, values[:len(LEGACY_ROW_FIELDS)]))
+    raw_record["quy_danh_gia"] = default_period
+    return raw_record
 
 
 def process_single_file(s3_client, file_key, source_file_id=None, upload_id=None, source_checksum=""):
@@ -394,10 +414,34 @@ def process_single_file(s3_client, file_key, source_file_id=None, upload_id=None
 
     file_extracted = []
     for row in raw_rows:
-        padded = tuple(row) + (None,) * max(0, 17 - len(row))
-        (ma, noi_dung, dk, m_dk, m_dat, kq, nguyen_nhan, hanh_dong,
-         thoi_gian_kpi, ty_le_hoan_thanh, so_ho_so, thoi_gian_xu_ly,
-         diem_hai_long, so_loi, chi_phi, nhom_rui_ro, ghi_chu) = padded[:17]
+        raw_record = raw_record_from_parser_row(row, quy_danh_gia_final)
+        envelope = separate_fields(raw_record, KPI_CANONICAL_FIELDS, KPI_ALIASES)
+        canonical = dict(envelope.canonical_fields)
+        if envelope.mapping_conflicts and any(
+            conflict.canonical_field in REQUIRED_KPI_FIELDS for conflict in envelope.mapping_conflicts
+        ):
+            print(f"WARNING: Skipping record with required-field mapping conflict: {envelope.mapping_conflicts}")
+            continue
+
+        ma = canonical.get("ma_chi_tieu", "N/A")
+        if not str(ma).strip() or str(ma).upper() == "N/A":
+            continue
+        noi_dung = canonical.get("noi_dung_muc_tieu", "N/A")
+        dk = canonical.get("dinh_ky_thu_thap", "N/A")
+        m_dk = canonical.get("muc_dang_ky", "N/A")
+        m_dat = canonical.get("muc_dat", "N/A")
+        kq = canonical.get("ket_qua_he_thong", "N/A")
+        nguyen_nhan = canonical.get("nguyen_nhan", "")
+        hanh_dong = canonical.get("hanh_dong_khac_phuc", "")
+        thoi_gian_kpi = canonical.get("thoi_gian_kpi")
+        ty_le_hoan_thanh = canonical.get("ty_le_hoan_thanh_numeric")
+        so_ho_so = canonical.get("so_ho_so")
+        thoi_gian_xu_ly = canonical.get("thoi_gian_xu_ly_tb_gio")
+        diem_hai_long = canonical.get("diem_hai_long")
+        so_loi = canonical.get("so_loi")
+        chi_phi = canonical.get("chi_phi_trieu")
+        nhom_rui_ro = canonical.get("nhom_rui_ro")
+        ghi_chu = canonical.get("ghi_chu")
         ma_str = str(ma).strip().upper()
         nhom = ma_str.split("-")[0].strip() if "-" in ma_str else ma_str.split(" ")[0].strip()
 
@@ -408,11 +452,25 @@ def process_single_file(s3_client, file_key, source_file_id=None, upload_id=None
         mdat_clean = str(m_dat).strip().lower()
         kq_clean = clean_status_text(kq)
 
+        canonical.update({
+            "ma_chi_tieu": ma_str,
+            "nhom_don_vi": nhom,
+            "quy_danh_gia": quy_danh_gia_final,
+            "noi_dung_muc_tieu": str(noi_dung).strip(),
+            "dinh_ky_thu_thap": str(dk).strip(),
+            "muc_dang_ky": str(m_dk).strip(),
+            "muc_dang_ky_numeric": parse_percent_or_number(m_dk),
+            "muc_dat": str(m_dat).strip(),
+            "muc_dat_numeric": parse_percent_or_number(m_dat),
+            "ket_qua_he_thong": kq_clean,
+        })
+        envelope.canonical_fields = canonical
+
         checksum = generate_checksum(
             f"{file_key}_{ma_clean}_{quy_clean}_{dk_clean}_{mdk_clean}_{mdat_clean}_{kq_clean}"
         )
 
-        file_extracted.append({
+        extracted_record = {
             "source_file_id": source_file_id,
             "upload_id": upload_id,
             "source_checksum_sha256": source_checksum,
@@ -442,7 +500,9 @@ def process_single_file(s3_client, file_key, source_file_id=None, upload_id=None
             "minh_chung_type": ext.replace(".", "").lower(),
             "minh_chung_path": file_key,
             "checksum_sha256": checksum,
-        })
+        }
+        extracted_record.update(envelope.storage_columns())
+        file_extracted.append(extracted_record)
 
     is_success = bool(raw_rows)
     return file_key, file_extracted, is_success

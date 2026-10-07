@@ -18,9 +18,10 @@ from core.config import (
 )
 from db.database import get_db
 from db.minio_client import minio_client
-from db.models import DashboardRegistry, DashboardSpec, SourceFile, UploadHistory, User
+from db.models import DashboardRegistry, DashboardSpec, ImportJob, SourceFile, UploadHistory, User
 from services.auto_dashboard import build_dashboard_spec, registry_scope
 from services.file_identity import duplicate_action, hash_stream
+from services.ingestion_limits import MAX_FILE_BYTES, MAX_FILE_MB
 from services.superset_generator import SupersetClient, sync_dashboard_spec
 
 router = APIRouter()
@@ -132,9 +133,7 @@ def _ensure_dashboard_spec(db: Session, event: UploadHistory, records: list[dict
             event.dashboard_status = "failed"
 
 
-@router.post("/upload")
-@router.post("/upload/")
-async def upload_file(
+async def ingest_file(
     file: UploadFile = File(...),
     force_reprocess: bool = Form(False),
     current_user=Depends(get_current_user),
@@ -146,6 +145,11 @@ async def upload_file(
     source_file = None
     try:
         checksum, file_size = hash_stream(file.file)
+        if file_size > MAX_FILE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File vượt giới hạn {MAX_FILE_MB} MB.",
+            )
         source_file = db.query(SourceFile).filter(SourceFile.checksum_sha256 == checksum).first()
         action = duplicate_action(source_file.processing_status if source_file else None, force_reprocess)
         if source_file and action == "already_processed":
@@ -268,6 +272,9 @@ async def upload_file(
             "checksum_sha256": checksum, "dag_run_id": dag_run_id,
             "message": f"Đã tải file {safe_filename} và kích hoạt pipeline.",
         }
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as exc:
         db.rollback()
         if source_file and source_file.id:
@@ -276,6 +283,46 @@ async def upload_file(
                 failed_source.processing_status = "failed"
                 db.commit()
         raise HTTPException(status_code=500, detail=f"Lỗi tải file: {exc}") from exc
+
+
+@router.post("/upload")
+@router.post("/upload/")
+async def upload_file(
+    file: UploadFile = File(...),
+    force_reprocess: bool = Form(False),
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Upload adapter: create one import job and use shared file ingestion."""
+    user_id = current_user.id if hasattr(current_user, "id") else current_user.get("id")
+    job = ImportJob(
+        input_type="UPLOAD", provider="browser", status="running", discovered_count=1,
+        accepted_count=1, created_by=user_id,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    try:
+        result = await ingest_file(file, force_reprocess, current_user, db)
+        event = db.query(UploadHistory).filter(UploadHistory.id == result.get("upload_id")).first()
+        if event:
+            event.import_job_id = job.id
+            event.metadata_info = {
+                **(event.metadata_info or {}), "ingestion_method": "UPLOAD",
+                "provider": "browser", "import_job_id": job.id,
+            }
+        job.status = "processing" if result.get("status") == "processing" else result.get("status", "completed")
+        job.success_count = int(result.get("status") == "already_processed")
+        db.commit()
+        return {**result, "import_job_id": job.id}
+    except Exception:
+        db.rollback()
+        failed_job = db.query(ImportJob).filter(ImportJob.id == job.id).first()
+        if failed_job:
+            failed_job.status = "failed"
+            failed_job.failed_count = 1
+            db.commit()
+        raise
 
 
 @router.get("/upload/history")
@@ -326,6 +373,12 @@ async def get_pipeline_status(dag_run_id: str, db: Session = Depends(get_db), cu
                 if source_file:
                     source_file.processing_status = "success"
                 _ensure_dashboard_spec(db, event, parsed_data or [])
+            if event.import_job_id and state in {"success", "failed"}:
+                import_job = db.query(ImportJob).filter(ImportJob.id == event.import_job_id).first()
+                if import_job:
+                    import_job.status = state
+                    import_job.success_count = int(state == "success")
+                    import_job.failed_count = int(state == "failed")
             db.commit()
         source = db.query(SourceFile).filter(SourceFile.id == event.source_file_id).first() if event else None
         registry = _registry_for_source(db, source)

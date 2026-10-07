@@ -29,6 +29,10 @@ app.include_router(auth.router, prefix="/api", tags=["Authentication"])
 from api.routes import upload
 app.include_router(upload.router, prefix="/api", tags=["Upload"])
 
+# URL discovery/import; downloaded files converge on the same upload ingestion path.
+from api.routes import imports
+app.include_router(imports.router, prefix="/api", tags=["Import"])
+
 # Catalog (Nessie history / references)
 from api.routes import catalog
 app.include_router(catalog.router, prefix="/api", tags=["Catalog"])

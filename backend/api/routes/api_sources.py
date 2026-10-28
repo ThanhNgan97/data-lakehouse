@@ -1,6 +1,6 @@
 import uuid
 from typing import Any, Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -24,6 +24,7 @@ from core.config import (
 
 
 router = APIRouter()
+API_RUN_DAGS = ("universal_lakehouse_pipeline", "api_dataset_pipeline")
 
 DEMO_SCENARIOS = {
     "education.learning_outcomes": {
@@ -221,7 +222,7 @@ def save_api_source(
 ):
     scenario = DEMO_SCENARIOS.get(request.dataset_id)
     if not scenario:
-        raise HTTPException(status_code=422, detail="Dataset chưa được api_dataset_pipeline hỗ trợ.")
+        raise HTTPException(status_code=422, detail="Dataset chưa được luồng API hỗ trợ.")
 
     parsed = urlparse(request.url.strip())
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -409,7 +410,7 @@ def inspect_api_source(
     if not scenario:
         raise HTTPException(
             status_code=422,
-            detail=f"Dataset '{dataset_id or 'không xác định'}' chưa được api_dataset_pipeline hỗ trợ.",
+            detail=f"Dataset '{dataset_id or 'không xác định'}' chưa được luồng API hỗ trợ.",
         )
 
     records = payload.get("data", [])
@@ -494,6 +495,10 @@ def trigger_api_dataset_pipeline(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if AIRFLOW_API_DAG_ID not in API_RUN_DAGS:
+        raise HTTPException(status_code=503, detail="Cấu hình DAG API không được hỗ trợ.")
+    if dataset_id not in DEMO_SCENARIOS:
+        raise HTTPException(status_code=422, detail="Dataset chưa được luồng API hỗ trợ.")
     parsed = urlparse(request.source_url.strip())
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         raise HTTPException(status_code=422, detail="URL API nguồn không hợp lệ.")
@@ -528,6 +533,7 @@ def trigger_api_dataset_pipeline(
             json={
                 "dag_run_id": dag_run_id,
                 "conf": {
+                    **({"input_type": "registered_api"} if AIRFLOW_API_DAG_ID == "universal_lakehouse_pipeline" else {}),
                     "dataset_id": dataset_id,
                     "source_api_url": _airflow_source_url(source.url),
                     "source_api_key": bearer_token,
@@ -539,13 +545,13 @@ def trigger_api_dataset_pipeline(
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"Không thể kết nối Airflow: {exc}",
+            detail="Không thể kết nối Airflow.",
         ) from exc
 
     if response.status_code not in (200, 201):
         raise HTTPException(
             status_code=502,
-            detail=f"Airflow không thể khởi chạy pipeline: {response.text}",
+            detail="Airflow không thể khởi chạy pipeline.",
         )
 
     payload = response.json()
@@ -582,56 +588,68 @@ def sync_api_source_profile(
 @router.get("/api-sources/runs/{dag_run_id}")
 def get_api_dataset_pipeline_status(
     dag_run_id: str,
+    dag_id: str | None = None,
     current_user=Depends(get_current_user),
 ):
-    airflow_base = (
-        f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/"
-        f"{AIRFLOW_API_DAG_ID}/dagRuns/{dag_run_id}"
-    )
+    if dag_id is not None and dag_id not in API_RUN_DAGS:
+        raise HTTPException(status_code=422, detail="DAG không được hỗ trợ cho trạng thái API.")
     try:
-        run_response = requests.get(
-            airflow_base,
-            auth=_airflow_auth(),
-            timeout=10,
-        )
-        if run_response.status_code == 404:
+        # New clients pin the returned DAG. Old clients resolve both known DAGs,
+        # never infer historical identity from today's configured target.
+        found = []
+        for candidate in ((dag_id,) if dag_id else API_RUN_DAGS):
+            base = (f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/{candidate}/dagRuns/"
+                    f"{quote(dag_run_id, safe='')}")
+            response = requests.get(base, auth=_airflow_auth(), timeout=10)
+            if response.status_code == 404:
+                continue
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Không đọc được trạng thái Airflow.")
+            found.append((candidate, base, response.json()))
+        if not found:
             raise HTTPException(status_code=404, detail="Không tìm thấy lần chạy pipeline.")
-        if run_response.status_code != 200:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Không đọc được trạng thái Airflow: {run_response.text}",
-            )
+        if len(found) != 1:
+            raise HTTPException(status_code=409, detail="Run ID tồn tại ở hai DAG; cần chỉ định dag_id.")
+        resolved_dag, airflow_base, run = found[0]
 
         tasks_response = requests.get(
             f"{airflow_base}/taskInstances",
             auth=_airflow_auth(),
             timeout=10,
         )
-        tasks = []
-        if tasks_response.status_code == 200:
-            tasks = [
-                {
-                    "task_id": item.get("task_id"),
-                    "state": item.get("state"),
-                    "start_date": item.get("start_date"),
-                    "end_date": item.get("end_date"),
-                }
-                for item in tasks_response.json().get("task_instances", [])
-            ]
+        if tasks_response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Không đọc được trạng thái các task Airflow.")
+        tasks = [
+            {
+                "task_id": item.get("task_id"),
+                "state": item.get("state"),
+                "start_date": item.get("start_date"),
+                "end_date": item.get("end_date"),
+            }
+            for item in tasks_response.json().get("task_instances", [])
+        ]
 
-        run = run_response.json()
+        states = {t["task_id"]: t["state"] for t in tasks}
+        outcome = None
+        if run.get("state") == "success":
+            if (states.get("api_flow.no_change") == "success" if resolved_dag == "universal_lakehouse_pipeline"
+                    else states.get("ingest_bronze") == "skipped"):
+                outcome = "NO_CHANGE"
+            elif states.get("api_flow.publish_gold" if resolved_dag == "universal_lakehouse_pipeline" else "publish_gold") == "success":
+                outcome = "COMMITTED"
         return {
-            "dag_id": AIRFLOW_API_DAG_ID,
+            "dag_id": resolved_dag,
             "dag_run_id": dag_run_id,
             "state": run.get("state", "unknown"),
             "start_date": run.get("start_date"),
             "end_date": run.get("end_date"),
             "tasks": tasks,
+            "outcome": outcome,
         }
     except HTTPException:
         raise
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"Không thể kết nối Airflow: {exc}",
+            detail="Không thể kết nối Airflow.",
         ) from exc

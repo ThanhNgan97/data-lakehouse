@@ -32,7 +32,6 @@ import UserTopNavigation from "../components/UserTopNavigation";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 const AIRFLOW_ORIGIN = import.meta.env.VITE_AIRFLOW_URL || "http://localhost:8080";
-const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/api_dataset_pipeline/grid`;
 const SUPERSET_ORIGIN = import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const normalizeSource = (source) => ({
@@ -111,6 +110,9 @@ export default function ApiConnection() {
   );
 
   const selectedSource = sources.find((source) => source.id === selectedId);
+  const airflowDagUrl = pipeline.dagId
+    ? `${AIRFLOW_ORIGIN}/dags/${encodeURIComponent(pipeline.dagId)}/grid${pipeline.runId ? `?dag_run_id=${encodeURIComponent(pipeline.runId)}` : ""}`
+    : `${AIRFLOW_ORIGIN}/home`;
 
   const authLabel = authType === "login"
     ? "Đăng nhập bằng tài khoản"
@@ -151,20 +153,24 @@ export default function ApiConnection() {
 
   useEffect(() => {
     if (!pipeline.runId || !["queued", "running"].includes(pipeline.state)) return undefined;
-
+    let active = true;
     const timer = window.setInterval(async () => {
       try {
         const response = await axios.get(
           `${API_URL}/api-sources/runs/${encodeURIComponent(pipeline.runId)}`,
-          { headers: authHeader() },
+          { headers: authHeader(), params: { dag_id: pipeline.dagId } },
         );
+        if (!active) return;
         setPipeline((current) => ({
           ...current,
+          dagId: response.data.dag_id,
+          outcome: response.data.outcome,
           state: response.data.state || "unknown",
           tasks: response.data.tasks || [],
           error: "",
         }));
       } catch (error) {
+        if (!active) return;
         setPipeline((current) => ({
           ...current,
           error: error.response?.data?.detail || "Không thể đọc trạng thái pipeline.",
@@ -172,14 +178,14 @@ export default function ApiConnection() {
       }
     }, 3000);
 
-    return () => window.clearInterval(timer);
-  }, [pipeline.runId, pipeline.state]);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [pipeline.runId, pipeline.state, pipeline.dagId]);
 
   useEffect(() => {
     if (!pipeline.runId || pipeline.state !== "success") return;
-    setDashboardRevision((current) => current + 1);
+    if (pipeline.outcome !== "NO_CHANGE") setDashboardRevision((current) => current + 1);
     setActiveTab("report");
-  }, [pipeline.runId, pipeline.state]);
+  }, [pipeline.runId, pipeline.state, pipeline.outcome]);
 
   function updateForm(key, value) {
     setForm((current) => ({
@@ -444,6 +450,8 @@ export default function ApiConnection() {
       );
       setPipeline({
         runId: response.data.dag_run_id,
+        dagId: response.data.dag_id,
+        outcome: null,
         state: response.data.state || "queued",
         tasks: [],
         error: "",
@@ -462,12 +470,16 @@ export default function ApiConnection() {
     const taskGroups = [
       ["api_preflight", "ingest_bronze"],
       ["validate_bronze", "process_silver", "validate_silver"],
-      ["process_gold", "validate_gold"],
-      ["trino_smoke_test"],
+      ["prepare_gold", "process_gold", "validate_gold", "publish_gold"],
+      ["trino_smoke_test", "join_and_smoke_test", "auto_provision_superset"],
     ];
-    const matches = pipeline.tasks.filter((task) => taskGroups[index].includes(task.task_id));
+    const matches = pipeline.tasks.filter((task) => taskGroups[index].includes(task.task_id.replace(/^api_flow\./, "")));
     if (matches.some((task) => ["failed", "upstream_failed"].includes(task.state))) return "failed";
     if (matches.some((task) => ["running", "queued", "scheduled"].includes(task.state))) return "running";
+    if (pipeline.outcome === "NO_CHANGE") {
+      if (index === 0) return "success";
+      if (index === 1 || index === 2) return "skipped";
+    }
     if (matches.length && matches.every((task) => task.state === "success")) return "success";
     return "waiting";
   }
@@ -508,7 +520,7 @@ export default function ApiConnection() {
                 <div>
                   <FieldLabel required>Dataset ID</FieldLabel>
                   <input value={form.datasetId} readOnly placeholder="Hệ thống tự nhận diện sau khi kiểm tra API" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm text-slate-600 outline-none" />
-                  <p className="mt-1.5 text-xs text-slate-400">Dataset ID được đọc từ phản hồi API và truyền vào api_dataset_pipeline.</p>
+                  <p className="mt-1.5 text-xs text-slate-400">Dataset ID được đọc từ phản hồi API và truyền vào luồng xử lý API.</p>
                 </div>
 
                 <div>
@@ -620,7 +632,7 @@ export default function ApiConnection() {
           <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div><h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">Chi tiết nguồn: {selectedSource?.name}</h2><p className="mt-1 text-xs text-slate-500">Cấu hình kỹ thuật, lịch sử xử lý và kết nối báo cáo</p></div>
             <div className="flex flex-wrap items-center gap-2">
-              <a href={AIRFLOW_DAG_URL} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:bg-slate-50 hover:text-blue-700">Mở Airflow</a>
+              <a href={airflowDagUrl} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:bg-slate-50 hover:text-blue-700">Mở Airflow</a>
               <button type="button" onClick={runPipeline} disabled={["starting", "queued", "running"].includes(pipeline.state)} className="inline-flex w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-md disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60">
                 <RefreshCw size={16} className={["starting", "queued", "running"].includes(pipeline.state) ? "animate-spin" : ""} />
                 {["starting", "queued", "running"].includes(pipeline.state) ? "Đang đồng bộ" : "Đồng bộ dữ liệu"}
@@ -633,10 +645,10 @@ export default function ApiConnection() {
             </div>
             <div className={`mt-4 rounded-xl border p-4 text-sm ${pipeline.state === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : pipeline.state === "failed" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-blue-100 bg-blue-50 text-blue-800"}`}>
               <strong>API Dataset Pipeline:</strong>{" "}
-              {pipeline.state === "idle" && "Sẵn sàng chạy luồng api_dataset_pipeline."}
+              {pipeline.state === "idle" && "Sẵn sàng đồng bộ dữ liệu API."}
               {pipeline.state === "starting" && "Đang gửi yêu cầu khởi chạy đến Airflow..."}
               {["queued", "running"].includes(pipeline.state) && `Đang xử lý ${selectedSource?.name}.`}
-              {pipeline.state === "success" && "Pipeline đã hoàn thành thành công."}
+              {pipeline.state === "success" && (pipeline.outcome === "NO_CHANGE" ? "Nguồn không có dữ liệu mới; giữ nguyên Gold và dashboard hiện có." : "Pipeline đã hoàn thành thành công.")}
               {pipeline.state === "failed" && (pipeline.error || "Pipeline thực thi thất bại.")}
               {pipeline.runId && <span className="mt-1 block break-all font-mono text-xs opacity-75">Run ID: {pipeline.runId}</span>}
             </div>
@@ -644,8 +656,8 @@ export default function ApiConnection() {
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {["Nhận dữ liệu", "Kiểm tra & chuẩn hóa", "Tổng hợp kết quả", "Kiểm tra báo cáo"].map((step, index) => {
                 const state = pipelineTaskState(index);
-                const stateLabel = { waiting: "Sẵn sàng", running: "Đang chạy", success: "Hoàn thành", failed: "Thất bại" }[state];
-                const stateClass = { waiting: "bg-slate-100 text-slate-500", running: "bg-blue-100 text-blue-700", success: "bg-emerald-100 text-emerald-700", failed: "bg-rose-100 text-rose-700" }[state];
+                const stateLabel = { waiting: "Sẵn sàng", running: "Đang chạy", success: "Hoàn thành", failed: "Thất bại", skipped: "Không cần chạy" }[state];
+                const stateClass = { waiting: "bg-slate-100 text-slate-500", running: "bg-blue-100 text-blue-700", success: "bg-emerald-100 text-emerald-700", failed: "bg-rose-100 text-rose-700", skipped: "bg-slate-100 text-slate-500" }[state];
                 return <div key={step} className={`rounded-xl border p-4 transition duration-300 hover:-translate-y-1 hover:shadow-md ${state === "running" ? "border-blue-300 bg-blue-50/50" : state === "failed" ? "border-rose-200" : "border-slate-200"}`}><div className="flex items-center justify-between"><span className="font-data text-xs font-bold text-blue-700">0{index + 1}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${stateClass}`}>{stateLabel}</span></div><p className="mt-4 text-sm font-bold">{step}</p></div>;
               })}
             </div>
@@ -660,7 +672,7 @@ export default function ApiConnection() {
             <a href={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/`} target="_blank" rel="noreferrer" className="w-fit rounded-lg bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-700 transition hover:-translate-y-0.5 hover:bg-blue-100">Mở toàn màn hình</a>
           </div>
           <div className={`mx-2 mt-3 rounded-xl border p-3 text-sm sm:mx-4 ${pipeline.state === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-            {pipeline.state === "success" ? "Dữ liệu Dashboard đã được đồng bộ thành công." : "Dashboard đang hiển thị dữ liệu hiện có. Nhấn “Cập nhật dữ liệu” để chạy pipeline và đồng bộ dữ liệu mới nhất."}
+            {pipeline.state === "success" ? (pipeline.outcome === "NO_CHANGE" ? "Không có dữ liệu mới; dashboard giữ nguyên dữ liệu đã công bố." : "Dữ liệu Dashboard đã được đồng bộ thành công.") : "Dashboard đang hiển thị dữ liệu hiện có. Nhấn “Cập nhật dữ liệu” để chạy pipeline và đồng bộ dữ liệu mới nhất."}
           </div>
           <div className="p-2 sm:p-4">
             <iframe key={`${selectedSource.id}-${dashboardRevision}`} title={`Dashboard ${selectedSource.name}`} src={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/?standalone=3&_refresh=${dashboardRevision}`} className="h-[560px] w-full rounded-xl border border-slate-200 bg-white sm:h-[720px]" />

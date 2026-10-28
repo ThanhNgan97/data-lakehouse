@@ -31,10 +31,12 @@ def check_services(attempts: int = 5, delay: float = 3.0) -> None:
     if not parsed_s3.hostname:
         raise ValueError("S3_ENDPOINT must contain a hostname")
     s3_port = parsed_s3.port or (443 if parsed_s3.scheme == "https" else 80)
+    pg_host = os.environ.get("PG_HOST") or "postgres"
+    pg_port = int(os.environ.get("PG_PORT") or "5432")
 
     for attempt in range(1, attempts + 1):
         try:
-            _tcp_ready("postgres", 5432)
+            _tcp_ready(pg_host, pg_port)
             _tcp_ready(parsed_s3.hostname, s3_port)
             _nessie_ready(nessie_url)
             print("PREFLIGHT_OK=postgres,ozone_s3g,nessie", flush=True)

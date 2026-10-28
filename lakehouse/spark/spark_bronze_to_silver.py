@@ -58,7 +58,7 @@ def get_spark_session():
         .config("spark.sql.catalog.lakehouse.catalog-impl", "org.apache.iceberg.nessie.NessieCatalog") \
         .config("spark.sql.catalog.lakehouse.uri", NESSIE_API_URL) \
         .config("spark.sql.catalog.lakehouse.ref", "main") \
-        .config("spark.sql.catalog.lakehouse.warehouse", "s3a://university-lakehouse/iceberg-warehouse") \
+        .config("spark.sql.catalog.lakehouse.warehouse", f"s3a://{S3_BUCKET_NAME}/iceberg-warehouse") \
         .config("spark.sql.catalog.lakehouse.cache-enabled", "false") \
         .config("spark.sql.catalogImplementation", "in-memory") \
         .config("spark.sql.catalog.lakehouse.s3.endpoint", S3_ENDPOINT) \
@@ -226,7 +226,7 @@ def save_discarded_duplicates(df_discarded, s3_client):
         return
 
     timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-    discard_path = f"s3a://university-lakehouse/{BRONZE_DISCARDED_PREFIX}discarded_{timestamp_str}.parquet"
+    discard_path = f"s3a://{S3_BUCKET_NAME}/{BRONZE_DISCARDED_PREFIX}discarded_{timestamp_str}.parquet"
 
     print(
         f"⚠️ CẢNH BÁO: phát hiện {dup_count} bản ghi trùng (ma_chi_tieu, quy_danh_gia). "
@@ -270,7 +270,7 @@ def run_bronze_to_silver(spark, run_id=""):
         return True
 
     print(f"📁 Tìm thấy {len(parquet_contents)} file Bronze Parquet cần nạp vào Silver...")
-    bronze_parquet_path = "s3a://university-lakehouse/bronze/data_extracted_*.parquet"
+    bronze_parquet_path = f"s3a://{S3_BUCKET_NAME}/{BRONZE_PREFIX}data_extracted_*.parquet"
     branch_name = make_branch_name("ingest_bronze_silver")
 
     try:

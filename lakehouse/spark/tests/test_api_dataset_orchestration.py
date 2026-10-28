@@ -1,5 +1,10 @@
 import hashlib
+import os
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
+
+import api_dataset_orchestration as runner
 
 from api_dataset_registry import (
     DATASETS,
@@ -227,6 +232,114 @@ class ApiDatasetOrchestrationTest(
         self.assertFalse(
             teaching.delete_supported
         )
+
+    def test_universal_batch_is_pinned_even_if_latest_checkpoint_changes(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        token = runner._RECEIPT_DAG_ID.set("universal")
+        try:
+            with patch("api_run_receipt.ApiRunReceiptStore") as store, patch.object(runner, "_latest_committed_batch_id", return_value="newer") as latest:
+                store.return_value.committed.return_value = {"batch_id": "this_run"}
+                self.assertEqual(runner._batch_for_run(config, "run"), "this_run")
+                latest.assert_not_called()
+        finally:
+            runner._RECEIPT_DAG_ID.reset(token)
+
+    def test_universal_missing_receipt_never_reads_latest(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        token = runner._RECEIPT_DAG_ID.set("universal")
+        try:
+            with patch("api_run_receipt.ApiRunReceiptStore") as store, patch.object(runner, "_latest_committed_batch_id") as latest:
+                store.return_value.committed.side_effect = RuntimeError("missing receipt")
+                with self.assertRaisesRegex(RuntimeError, "missing receipt"):
+                    runner._batch_for_run(config, "run")
+                latest.assert_not_called()
+        finally:
+            runner._RECEIPT_DAG_ID.reset(token)
+
+    def test_legacy_api_batch_selection_is_unchanged(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        with patch.object(runner, "_latest_committed_batch_id", return_value="legacy"):
+            self.assertEqual(runner._batch_for_run(config, "run"), "legacy")
+
+    def test_terminal_ingestion_retry_never_fetches_or_starts_spark(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        token = runner._RECEIPT_DAG_ID.set("universal")
+        try:
+            for status in ("COMMITTED", "NO_CHANGE"):
+                with self.subTest(status=status), patch("api_run_receipt.ApiRunReceiptStore") as store, patch.object(runner, "get_spark_session") as spark, patch.object(runner, "run_incremental_ingestion") as ingest:
+                    store.return_value.begin.return_value = {"status": status}
+                    result = runner.command_ingest_bronze(config, "run")
+                    self.assertEqual(result.status, status)
+                    spark.assert_not_called()
+                    ingest.assert_not_called()
+        finally:
+            runner._RECEIPT_DAG_ID.reset(token)
+
+    def test_ingestion_finalizes_receipt_only_from_its_result(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        result = SimpleNamespace(status="NO_CHANGE", fetched_count=0, updated_after=None,
+                               checkpoint_before=None, checkpoint_after=None)
+        token = runner._RECEIPT_DAG_ID.set("universal")
+        try:
+            with patch("api_run_receipt.ApiRunReceiptStore") as store, patch.object(runner, "get_spark_session", return_value=Mock()) as spark, patch.object(runner, "run_incremental_ingestion", return_value=result):
+                store.return_value.begin.return_value = {"status": "STARTED"}
+                runner.command_ingest_bronze(config, "run")
+                self.assertIs(store.return_value.complete.call_args.args[-1], result)
+                spark.return_value.stop.assert_called_once()
+        finally:
+            runner._RECEIPT_DAG_ID.reset(token)
+
+    def test_receipt_cli_no_change_returns_zero_but_legacy_exits_99(self):
+        base = ["runner", "ingest-bronze", "--dataset-id", LEARNING_OUTCOMES_DATASET, "--run-id", "run"]
+        result = SimpleNamespace(status="NO_CHANGE")
+        for receipt in (False, True):
+            args = base + (["--receipt-dag-id", "universal"] if receipt else [])
+            with patch("sys.argv", args), patch.dict(os.environ, {"SOURCE_API_URL": "http://mock/api"}), patch.dict(COMMANDS, {"ingest-bronze": Mock(return_value=result)}):
+                if receipt:
+                    runner.main()
+                else:
+                    with self.assertRaises(SystemExit) as exc:
+                        runner.main()
+                    self.assertEqual(exc.exception.code, 99)
+                self.assertIsNone(runner._RECEIPT_DAG_ID.get())
+
+    def test_missing_receipt_blocks_gold_before_dispatch(self):
+        command = Mock()
+        args = ["runner", "prepare-gold", "--dataset-id", LEARNING_OUTCOMES_DATASET,
+                "--run-id", "run", "--receipt-dag-id", "universal"]
+        with patch("sys.argv", args), patch.dict(os.environ, {"SOURCE_API_URL": "http://mock/api"}), patch.dict(COMMANDS, {"prepare-gold": command}), patch("api_run_receipt.ApiRunReceiptStore") as store:
+            store.return_value.committed.side_effect = RuntimeError("missing receipt")
+            with self.assertRaisesRegex(RuntimeError, "missing receipt"):
+                runner.main()
+            command.assert_not_called()
+            self.assertIsNone(runner._RECEIPT_DAG_ID.get())
+
+    def test_bronze_validation_uses_pinned_key_and_rejects_count_drift(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        receipt = {"batch_id": "pinned", "record_count": 2}
+        frame = SimpleNamespace(index=[0])
+        with patch.object(runner, "_committed_run_receipt", return_value=receipt), patch.object(runner, "read_parquet_object", return_value=frame) as read, patch.object(runner, "_latest_committed_batch_id") as latest:
+            with self.assertRaisesRegex(RuntimeError, "count differs"):
+                runner.command_validate_bronze(config, "run")
+            read.assert_called_once_with(config.bronze_prefix + "batch_id=pinned/data.parquet")
+            latest.assert_not_called()
+
+    def test_api_smoke_queries_all_outputs_for_both_datasets(self):
+        expected = {
+            LEARNING_OUTCOMES_DATASET: ["learning_outcomes_metrics", "learning_outcomes_by_period"],
+            TEACHING_PROGRESS_DATASET: ["teaching_progress_metrics"],
+        }
+        for dataset, tables in expected.items():
+            with self.subTest(dataset=dataset), patch.object(runner, "_trino_scalar_count", return_value=1) as query:
+                runner.command_trino_smoke_test(get_dataset_config(dataset), "run")
+                self.assertEqual([call.args[0] for call in query.call_args_list],
+                                 ["SELECT count(*) FROM lakehouse.gold." + table for table in tables])
+
+    def test_api_smoke_propagates_query_failure_and_empty_output(self):
+        config = get_dataset_config(LEARNING_OUTCOMES_DATASET)
+        for effect in ([1, RuntimeError("Mart unavailable")], [1, 0]):
+            with self.subTest(effect=effect), patch.object(runner, "_trino_scalar_count", side_effect=effect), self.assertRaises(RuntimeError):
+                runner.command_trino_smoke_test(config, "run")
 
 
 if __name__ == "__main__":

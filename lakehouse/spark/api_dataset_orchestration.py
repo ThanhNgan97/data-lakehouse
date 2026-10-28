@@ -9,11 +9,13 @@ existing project implementations.
 from __future__ import annotations
 
 import argparse
+from contextvars import ContextVar
 import hashlib
 import importlib
 import json
 import os
 from typing import Any
+from types import SimpleNamespace
 from urllib import request
 
 from pyspark.sql import functions as F
@@ -39,6 +41,20 @@ DEFAULT_API_BASE_URL = (
     "http://ctu-ioc-mock-api:8000"
 )
 DEFAULT_TRINO_BASE_URL = "http://trino:8080"
+_RECEIPT_DAG_ID = ContextVar("api_receipt_dag_id", default=None)
+
+
+def _committed_run_receipt(config, run_id):
+    dag_id = _RECEIPT_DAG_ID.get()
+    if dag_id is None:
+        return None  # Preserve the legacy API DAG until its explicit cutover.
+    from api_run_receipt import ApiRunReceiptStore
+    return ApiRunReceiptStore().committed(dag_id, run_id, config, source_api_url(config))
+
+
+def _batch_for_run(config, run_id):
+    receipt = _committed_run_receipt(config, run_id)
+    return receipt["batch_id"] if receipt is not None else _latest_committed_batch_id(config.dataset)
 
 
 def deterministic_batch_id(
@@ -236,6 +252,15 @@ def command_ingest_bronze(
     config: ApiDatasetConfig,
     run_id: str,
 ):
+    receipt_store = None
+    dag_id = _RECEIPT_DAG_ID.get()
+    if dag_id is not None:
+        from api_run_receipt import ApiRunReceiptStore
+        receipt_store = ApiRunReceiptStore()
+        receipt = receipt_store.begin(dag_id, run_id, config, source_api_url(config))
+        if receipt["status"] != "STARTED":
+            print("INGESTION_REUSED_RUN_RECEIPT=True")
+            return SimpleNamespace(status=receipt["status"])
     spark = get_spark_session()
     spark.sparkContext.setLogLevel("WARN")
 
@@ -248,6 +273,8 @@ def command_ingest_bronze(
             page_limit=500,
             timeout_seconds=30,
         )
+        if receipt_store is not None:
+            receipt_store.complete(dag_id, run_id, config, source_api_url(config), result)
 
         print(f"DATASET_ID={config.dataset}")
         print(
@@ -332,9 +359,8 @@ def command_validate_bronze(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
-    batch_id = _latest_committed_batch_id(
-        config.dataset
-    )
+    receipt = _committed_run_receipt(config, run_id)
+    batch_id = receipt["batch_id"] if receipt is not None else _latest_committed_batch_id(config.dataset)
     object_key = (
         f"{config.bronze_prefix}"
         f"batch_id={batch_id}/data.parquet"
@@ -345,6 +371,8 @@ def command_validate_bronze(
     )
 
     row_count = len(readback.index)
+    if receipt is not None and row_count != receipt["record_count"]:
+        raise RuntimeError("Bronze count differs from this run's receipt")
 
     if row_count <= 0:
         raise RuntimeError(
@@ -413,9 +441,7 @@ def command_process_silver(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
-    batch_id = _latest_committed_batch_id(
-        config.dataset
-    )
+    batch_id = _batch_for_run(config, run_id)
     processor = _load_callable(
         str(config.silver_processor)
     )
@@ -661,6 +687,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--run-id",
         required=True,
     )
+    parser.add_argument("--receipt-dag-id", help="Require this Universal run's batch receipt")
     return parser
 
 
@@ -680,13 +707,19 @@ def main() -> None:
         + config.dataset
     )
 
-    result = COMMANDS[args.command](
-        config,
-        args.run_id,
-    )
+    if args.receipt_dag_id and not os.getenv("SOURCE_API_URL", "").strip():
+        raise ValueError("Receipt mode requires an explicit SOURCE_API_URL")
+    token = _RECEIPT_DAG_ID.set(args.receipt_dag_id)
+    try:
+        if args.receipt_dag_id and args.command not in ("api-preflight", "ingest-bronze"):
+            _committed_run_receipt(config, args.run_id)
+        result = COMMANDS[args.command](config, args.run_id)
+    finally:
+        _RECEIPT_DAG_ID.reset(token)
 
     if (
         args.command == "ingest-bronze"
+        and not args.receipt_dag_id
         and getattr(result, "status", None)
         == STATUS_NO_CHANGE
     ):

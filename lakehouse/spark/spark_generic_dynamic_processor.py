@@ -12,6 +12,7 @@ This module acts as the DATA PLANE execution engine:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -82,7 +83,7 @@ def get_spark_session(app_name: str = "Generic_Dynamic_Processor") -> SparkSessi
         .config("spark.sql.catalog.lakehouse.catalog-impl", "org.apache.iceberg.nessie.NessieCatalog")
         .config("spark.sql.catalog.lakehouse.uri", NESSIE_API_URL)
         .config("spark.sql.catalog.lakehouse.ref", "main")
-        .config("spark.sql.catalog.lakehouse.warehouse", "s3a://university-lakehouse/iceberg-warehouse")
+        .config("spark.sql.catalog.lakehouse.warehouse", f"s3a://{S3_BUCKET_NAME}/iceberg-warehouse")
         .config("spark.sql.catalog.lakehouse.cache-enabled", "false")
         .config("spark.sql.catalogImplementation", "in-memory")
         .config("spark.sql.catalog.lakehouse.s3.endpoint", S3_ENDPOINT)
@@ -206,8 +207,12 @@ def process_generic_dataset(
     input_path: str,
     decision: RoutingDecision,
     run_id: str = "manual_run",
+    gold_mode: str = "auto",
 ) -> Dict[str, Any]:
     """Quy trình toàn diện nạp dữ liệu động: Ingest -> Silver (ACID) -> Gold (Data Mart)."""
+    if gold_mode not in ("auto", "silver_only"):
+        raise ValueError("Unsupported Generic gold_mode")
+    gold_materialized = False
     print(f"\n🚀 [Generic Processor] Bắt đầu xử lý dataset '{decision.dataset_entity}' (Run ID: {run_id})")
 
     # 1. Đảm bảo namespaces tồn tại
@@ -426,7 +431,10 @@ def process_generic_dataset(
         if not valid_dims and business_keys:
             valid_dims = business_keys
 
-        if valid_dims:
+        if gold_mode == "auto" and not valid_dims:
+            raise ValueError("Gold has no valid dimensions; use explicit silver_only for a Silver-only run")
+
+        if gold_mode == "auto" and valid_dims:
             agg_expressions = [F.count("*").alias("total_records")]
             for metric in valid_metrics:
                 # Kiểm tra kiểu dữ liệu để chỉ SUM/AVG cột số
@@ -603,6 +611,7 @@ def process_generic_dataset(
             gold_mart = gold_enriched.drop("p_rank")
             gold_mart.writeTo(gold_table).using("iceberg").createOrReplace()
             gold_count = gold_mart.count()
+            gold_materialized = True
             print(f"✅ [Gold] Đã tổng hợp thành công {gold_count} dòng dữ liệu kèm Decision Fields vào '{gold_table}'.")
         else:
             print("ℹ️ [Gold] Bỏ qua tầng Gold do không xác định được dimension gom nhóm.")
@@ -624,7 +633,9 @@ def process_generic_dataset(
         "silver_table": target_table,
         "silver_records_processed": records_processed,
         "quarantine_records": quarantine_count,
-        "gold_table": gold_table,
+        "gold_table": gold_table if gold_materialized else None,
+        "gold_materialized": gold_materialized,
+        "gold_mode": gold_mode,
     }
 
 
@@ -657,7 +668,16 @@ def main():
             input_path=args.input,
             decision=decision_data,
             run_id=args.run_id,
+            gold_mode=os.environ.get("FILE_GOLD_MODE", "auto"),
         )
+        if args.decision_file:
+            path = Path(args.decision_file)
+            receipt = dict(result, contract_version="generic_file_output_v1", run_id=args.run_id,
+                decision_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            target = Path(str(path) + ".result.json")
+            temporary = Path(str(target) + ".tmp")
+            temporary.write_text(json.dumps(receipt), encoding="utf-8")
+            temporary.replace(target)
         print("\n" + json.dumps(result, indent=2, ensure_ascii=False))
     finally:
         print("🛑 [Spark] Đang đóng SparkSession để giải phóng tài nguyên JVM...")

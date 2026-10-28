@@ -14,12 +14,16 @@ This DAG dynamically ingests ANY incoming dataset:
 from __future__ import annotations
 
 import json
+import hashlib
 import os
+import re
+import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from airflow import DAG
+from airflow.exceptions import AirflowException
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import BranchPythonOperator, PythonOperator
 from airflow.utils.task_group import TaskGroup
@@ -32,6 +36,102 @@ if SPARK_DIR not in sys.path:
 
 from relational_context import build_context_manifest, parse_context_object_key
 from ozone_object_lifecycle import archive_object
+from universal_input_contract import API_INPUT, FILE_INPUT, validate_input
+
+
+UNIVERSAL_DAG_ID = "universal_lakehouse_pipeline"
+API_COMMANDS = (
+    "api-preflight", "ingest-bronze", "validate-bronze", "process-silver",
+    "validate-silver", "prepare-gold", "process-gold", "validate-gold",
+    "publish-gold",
+)
+
+
+def _input_conf(context):
+    run = context.get("dag_run")
+    return run.conf if run and run.conf else {}
+
+
+def _api_context(context):
+    conf = _input_conf(context)
+    envelope = validate_input(conf)
+    if envelope["input_type"] != API_INPUT:
+        raise AirflowException("API task requires an explicit registered_api input")
+    from api_dataset_registry import get_dataset_config
+    config = get_dataset_config(envelope["dataset_id"])
+    run_id = context.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        raise AirflowException("Missing Universal run identity")
+    # Prevent collisions with the same manually supplied run_id on the old API DAG.
+    return config, UNIVERSAL_DAG_ID + "::" + run_id, conf
+
+
+def run_api_command(command, **context):
+    if command not in API_COMMANDS:
+        raise AirflowException("Unsupported API command")
+    config, run_id, conf = _api_context(context)
+    env = dict(os.environ, SOURCE_API_URL=conf["source_api_url"],
+               SOURCE_API_KEY=conf.get("source_api_key", ""), PYTHONUNBUFFERED="1")
+    # An absent explicit token must not silently authenticate with another profile.
+    env.pop("CTU_IOC_API_KEY", None)
+    env.pop("MOCK_API_KEY", None)
+    result = subprocess.run(
+        [sys.executable, "api_dataset_orchestration.py", command,
+         "--dataset-id", config.dataset, "--run-id", run_id,
+         "--receipt-dag-id", UNIVERSAL_DAG_ID],
+        cwd=SPARK_DIR, env=env, timeout=1800, check=False,
+    )
+    if result.returncode != 0:
+        raise AirflowException("API command failed: " + command)
+
+
+def _api_receipt(context):
+    from api_run_receipt import ApiRunReceiptStore, source_hash
+    config, run_id, conf = _api_context(context)
+    receipt = ApiRunReceiptStore().load(UNIVERSAL_DAG_ID, run_id, config)
+    if receipt["source_sha256"] != source_hash(conf["source_api_url"]):
+        raise AirflowException("API source changed within the same run")
+    return config, run_id, receipt
+
+
+def choose_ingestion_result(**context):
+    _, _, receipt = _api_receipt(context)
+    if receipt["status"] == "COMMITTED":
+        return "api_flow.validate_bronze"
+    if receipt["status"] == "NO_CHANGE":
+        return "api_flow.no_change"
+    raise AirflowException("Ingestion has no terminal receipt; controlled recovery required")
+
+
+def record_no_change(**context):
+    _, _, receipt = _api_receipt(context)
+    if receipt["status"] != "NO_CHANGE":
+        raise AirflowException("No-change task received a committed or incomplete run")
+    return {"status": "NO_CHANGE", "published_by_this_run": False}
+
+
+def complete_api_flow(**context):
+    config, run_id, receipt = _api_receipt(context)
+    if receipt["status"] not in ("COMMITTED", "NO_CHANGE"):
+        raise AirflowException("API flow lacks a terminal receipt")
+    updated = receipt["status"] == "COMMITTED"
+    if updated:
+        from dbt_gold_runtime import load
+        if load(config, run_id)["phase"] != "published":
+            raise AirflowException("API Gold bundle has not been published")
+    # Registered APIs use their existing dashboard. Do not provision generic charts.
+    return {"dataset_id": config.dataset, "status": "UPDATED" if updated else "NO_CHANGE",
+            "published_by_this_run": updated,
+            "dashboard_slug": "ctu-ioc-" + config.dataset.rsplit(".", 1)[-1].replace("_", "-")}
+
+
+def completed_api_result(context):
+    """Only a completed, identity-matched API branch may enter shared tasks."""
+    expected = complete_api_flow(**context)
+    actual = context["ti"].xcom_pull(task_ids="api_flow.complete", key="return_value")
+    if actual != expected:
+        raise AirflowException("Missing or mismatched API completion result")
+    return expected
 
 default_args = {
     "owner": "lakehouse",
@@ -86,6 +186,13 @@ def run_ai_semantic_profiling(**context):
     dag_run = context.get("dag_run")
     run_id = context.get("run_id", "manual_run")
     conf = dag_run.conf if dag_run and dag_run.conf else {}
+    envelope = validate_input(conf)
+    if envelope["input_type"] == API_INPUT:
+        # Preserve the original graph; registered contracts need no AI or staging scan.
+        ti = context["ti"]
+        ti.xcom_push(key="route_target", value=API_INPUT)
+        ti.xcom_push(key="registered_dataset_id", value=envelope["dataset_id"])
+        return envelope
 
     input_path = conf.get("input_path")
     context_id = conf.get("context_id")
@@ -203,6 +310,8 @@ def run_ai_semantic_profiling(**context):
             f"Phát hiện Airbyte relational context '{context_id}' với nhiều entity; "
             "định tuyến theo manifest thay vì xử lý một file riêng lẻ."
         )
+    if conf.get("gold_mode", "auto") == "silver_only" and decision.route_target != "generic_dynamic":
+        raise ValueError("silver_only is supported only for the Generic file route")
     print("✅ [AI Profiler] Quyết định định tuyến:")
     print(decision.model_dump_json(indent=2))
 
@@ -240,6 +349,12 @@ def run_ai_semantic_profiling(**context):
 def determine_branch(**context):
     """Đọc XCom và trả về Task ID của nhánh được chọn."""
     ti = context["ti"]
+    envelope = validate_input(_input_conf(context))
+    if envelope["input_type"] == API_INPUT:
+        if (ti.xcom_pull(task_ids="ai_semantic_profiler", key="route_target") != API_INPUT
+                or ti.xcom_pull(task_ids="ai_semantic_profiler", key="registered_dataset_id") != envelope["dataset_id"]):
+            raise AirflowException("API routing context mismatch")
+        return "api_flow.api_preflight"
     route_target = ti.xcom_pull(task_ids="ai_semantic_profiler", key="route_target")
     input_path = ti.xcom_pull(task_ids="ai_semantic_profiler", key="input_path") or ""
     print(f"🔀 [Branch Router] Route target nhận được từ AI: '{route_target}'")
@@ -256,7 +371,10 @@ def determine_branch(**context):
         )
         return "generic_flow.process_dynamic_silver_gold"
     elif route_target == "registered_api":
-        return "api_flow.run_registered_api"
+        raise AirflowException(
+            "This file matches a registered API schema. File import for that contract "
+            "is not supported; use an explicit registered_api request. No latest batch will be substituted."
+        )
     elif route_target == "relational_context":
         return "relational_flow.process_relational_context"
     else:
@@ -304,54 +422,69 @@ def _trino_rest_query(sql: str) -> bool:
         return False
 
 
-def smoke_test_trino(**context):
-    """Kiểm tra Trino query engine đọc được bảng đích sau khi pipeline hoàn tất,
-    đồng thời tự động lưu file nguồn đã xử lý vào archive trên Ozone nếu có."""
+def resolved_file_outputs(context):
+    """Resolve completed outputs, never infer no-Gold from a failed/missing build."""
     ti = context["ti"]
-    target_silver = ti.xcom_pull(task_ids="ai_semantic_profiler", key="target_silver_table") or "lakehouse.silver.kpi_cusc_master"
-    target_gold = ti.xcom_pull(task_ids="ai_semantic_profiler", key="target_gold_table") or "lakehouse.gold.kpi_tong_hop_don_vi"
+    silver = ti.xcom_pull(task_ids="ai_semantic_profiler", key="target_silver_table")
+    gold = ti.xcom_pull(task_ids="ai_semantic_profiler", key="target_gold_table")
+    route = ti.xcom_pull(task_ids="ai_semantic_profiler", key="route_target")
+    decision_file = ti.xcom_pull(task_ids="ai_semantic_profiler", key="decision_file")
+    selected = ti.xcom_pull(task_ids="branch_router", key="return_value")
+    generic = selected == "generic_flow.process_dynamic_silver_gold" or route == "generic_dynamic"
+    if generic:
+        if not decision_file:
+            raise RuntimeError("Generic run has no decision/output receipt")
+        path = Path(decision_file)
+        result = json.loads(Path(str(path) + ".result.json").read_text(encoding="utf-8"))
+        planned = json.loads(path.read_text(encoding="utf-8"))
+        mode = _input_conf(context).get("gold_mode", "auto")
+        if (result.get("contract_version") != "generic_file_output_v1"
+                or result.get("run_id") != context.get("run_id") or result.get("status") != "SUCCESS"
+                or result.get("decision_sha256") != hashlib.sha256(path.read_bytes()).hexdigest()
+                or result.get("gold_mode") != mode
+                or result.get("silver_table") != planned.get("target_silver_table")
+                or type(result.get("gold_materialized")) is not bool):
+            raise RuntimeError("Generic output receipt identity/contract mismatch")
+        silver, gold = result["silver_table"], result.get("gold_table")
+        if mode == "silver_only":
+            if result["gold_materialized"] or gold is not None:
+                raise RuntimeError("Silver-only receipt unexpectedly contains Gold")
+        elif not result["gold_materialized"] or gold != planned.get("target_gold_table"):
+            raise RuntimeError("Required Generic Gold output was not materialized")
+    elif ti.xcom_pull(task_ids="ai_semantic_profiler", key="context_manifest"):
+        if not decision_file:
+            raise RuntimeError("Relational run has no refined decision")
+        refined = json.loads(Path(decision_file).read_text(encoding="utf-8"))
+        silver, gold = refined.get("target_silver_table"), refined.get("target_gold_table")
+    if not isinstance(silver, str) or not re.fullmatch(r"lakehouse\.silver\.[A-Za-z_][A-Za-z0-9_]*", silver):
+        raise RuntimeError("Missing or invalid Silver output table")
+    if gold is None and not (generic and _input_conf(context).get("gold_mode") == "silver_only"):
+        raise RuntimeError("Missing required Gold output; no fallback table is allowed")
+    if gold is not None and (not isinstance(gold, str) or not re.fullmatch(r"lakehouse\.gold\.[A-Za-z_][A-Za-z0-9_]*", gold)):
+        raise RuntimeError("Invalid Gold output table")
+    return {"silver_table": silver, "gold_table": gold, "gold_materialized": gold is not None}
+
+
+def smoke_test_trino(**context):
+    """Fail closed on required output queries; archive only after success."""
+    if validate_input(_input_conf(context))["input_type"] == API_INPUT:
+        result = completed_api_result(context)
+        # For NO_CHANGE, query the already published tables, never rebuild/publish.
+        from api_dataset_orchestration import command_trino_smoke_test
+        config, run_id, _ = _api_context(context)
+        command_trino_smoke_test(config, run_id)
+        return dict(result, smoke_passed=True)
+    ti = context["ti"]
+    outputs = resolved_file_outputs(context)
     s3_staging_key = ti.xcom_pull(task_ids="ai_semantic_profiler", key="s3_staging_key")
     context_manifest = ti.xcom_pull(task_ids="ai_semantic_profiler", key="context_manifest")
-    decision_file = ti.xcom_pull(task_ids="ai_semantic_profiler", key="decision_file")
-
-    # The relational processor refines the decision after key/relationship profiling.
-    if context_manifest and decision_file and os.path.exists(decision_file):
-        try:
-            with open(decision_file, "r", encoding="utf-8") as handle:
-                updated_decision = json.load(handle)
-            target_silver = updated_decision.get("target_silver_table") or target_silver
-            target_gold = updated_decision.get("target_gold_table") or target_gold
-        except Exception as exc:
-            print(f"⚠️ Không thể đọc RoutingDecision đã cập nhật: {exc}")
-
-    print(f"🔍 [Trino Smoke Test] Đang kiểm tra truy vấn Trino trên các bảng:")
-    print(f"  - Silver: {target_silver}")
-    print(f"  - Gold:   {target_gold}")
-
-    try:
-        silver_ok = _trino_rest_query(f"SELECT * FROM {target_silver} LIMIT 1")
-        if silver_ok:
-            print(f"✅ [Trino] Truy vấn thành công Silver table: '{target_silver}'.")
-        else:
-            print(f"ℹ️ [Trino] Silver table '{target_silver}' đã được ghi trong Iceberg.")
-
-        gold_ok = _trino_rest_query(f"SELECT * FROM {target_gold} LIMIT 1")
-        if gold_ok:
-            print(f"✅ [Trino] Truy vấn thành công Gold table: '{target_gold}'.")
-        else:
-            print(f"ℹ️ [Trino] Gold table '{target_gold}' đã được ghi trong Iceberg.")
-
-        if (context_manifest or s3_staging_key) and (not silver_ok or not gold_ok):
-            raise RuntimeError(
-                "Pipeline output is not queryable through Trino; "
-                "the staging batch will be retained for retry."
-            )
-
-        print("🎉 [Trino Smoke Test] Hoàn tất! Dữ liệu đã sẵn sàng để truy vấn và trực quan hóa trên Superset.")
-    except Exception as exc:
-        if context_manifest:
-            raise
-        print(f"ℹ️ [Trino Smoke Test] Hoàn tất kiểm tra với thông báo: {exc}")
+    required = [outputs["silver_table"]]
+    if outputs["gold_materialized"]:
+        required.append(outputs["gold_table"])
+    for table in required:
+        if not _trino_rest_query(f"SELECT * FROM {table} LIMIT 1"):
+            raise RuntimeError("Required output is not queryable through Trino: " + table)
+    print("FILE_OUTPUT_SMOKE=PASS; gold_materialized=" + str(outputs["gold_materialized"]))
 
     # Relational contexts are committed and archived atomically by manifest.
     if context_manifest and os.path.exists(context_manifest):
@@ -421,12 +554,23 @@ def smoke_test_trino(**context):
 
 def provision_superset_dashboard_task(**context):
     """Tự động sinh và import dashboard Superset cho dataset vừa được đưa vào tầng Gold."""
+    if validate_input(_input_conf(context))["input_type"] == API_INPUT:
+        result = completed_api_result(context)
+        smoke = context["ti"].xcom_pull(task_ids="join_and_smoke_test", key="return_value")
+        if smoke != dict(result, smoke_passed=True):
+            raise AirflowException("API dashboard requires successful shared smoke")
+        return dict(result, imported=False, dashboard_action="USE_EXISTING")
+    superset_mode = os.environ.get("UNIVERSAL_SUPERSET_MODE", "import")
+    if superset_mode not in ("import", "metadata_only"):
+        raise RuntimeError("Unsupported UNIVERSAL_SUPERSET_MODE")
+    outputs = resolved_file_outputs(context)
+    if not outputs["gold_materialized"]:
+        return {"status": "NOT_APPLICABLE", "reason": "silver_only", "imported": False}
     ti = context["ti"]
     decision_file = ti.xcom_pull(task_ids="ai_semantic_profiler", key="decision_file")
 
     if not decision_file or not os.path.exists(decision_file):
-        print(f"ℹ️ [Superset Task] Không tìm thấy decision file: '{decision_file}'. Bỏ qua auto-provisioning.")
-        return
+        raise RuntimeError("Required dashboard decision file is missing")
 
     print(f"🎨 [Superset Task] Bắt đầu tự động tạo Dashboard trên Superset từ '{decision_file}'...")
     try:
@@ -442,8 +586,8 @@ def provision_superset_dashboard_task(**context):
         result = provision_dynamic_dashboard(
             decision=decision,
             output_dir=output_dir,
-            auto_import=True,
-            superset_url="http://superset:8088",
+            auto_import=superset_mode == "import",
+            superset_url=os.environ.get("SUPERSET_URL", "http://superset:8088"),
         )
         print("✅ [Superset Task] Tự động tạo Dashboard thành công:")
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -507,20 +651,33 @@ with DAG(
 
     # 4. Branch B: Registered Education APIs
     with TaskGroup("api_flow", tooltip="Xử lý API giáo dục đã đăng ký") as api_flow:
-        api_runner = BashOperator(
-            task_id="run_registered_api",
-            bash_command=(
-                "cd /opt/airflow/spark && "
-                "python api_dataset_orchestration.py process-silver "
-                '--dataset-id "{{ task_instance.xcom_pull(task_ids=\'ai_semantic_profiler\', key=\'registered_dataset_id\') }}" '
-                '--run-id "{{ run_id }}"'
-            ),
+        api_tasks = {
+            command: PythonOperator(
+                task_id=command.replace("-", "_"), python_callable=run_api_command,
+                op_kwargs={"command": command}, do_xcom_push=False,
+            ) for command in API_COMMANDS
+        }
+        ingestion_result = BranchPythonOperator(
+            task_id="check_ingestion_result", python_callable=choose_ingestion_result,
         )
+        no_change = PythonOperator(task_id="no_change", python_callable=record_no_change)
+        api_complete = PythonOperator(
+            task_id="complete", python_callable=complete_api_flow,
+            trigger_rule=TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS,
+        )
+        api_tasks["api-preflight"] >> api_tasks["ingest-bronze"] >> ingestion_result
+        ingestion_result >> [api_tasks["validate-bronze"], no_change]
+        committed_commands = API_COMMANDS[2:]
+        for left, right in zip(committed_commands, committed_commands[1:]):
+            api_tasks[left] >> api_tasks[right]
+        [api_tasks["publish-gold"], no_change] >> api_complete
 
     # 5. Branch C: Generic Autonomous Lakehouse (Any Dataset)
     with TaskGroup("generic_flow", tooltip="Xử lý dữ liệu đa nguồn linh hoạt (Generic Engine)") as generic_flow:
         process_dynamic = BashOperator(
             task_id="process_dynamic_silver_gold",
+            env={"FILE_GOLD_MODE": "{{ dag_run.conf.get('gold_mode', 'auto') if dag_run else 'auto' }}"},
+            append_env=True,
             bash_command=(
                 "cd /opt/airflow/spark && "
                 "python -u service_preflight.py && "
@@ -560,7 +717,7 @@ with DAG(
 
     # Wire DAG Dependencies
     ai_semantic_profiler >> branch_router
-    branch_router >> [kpi_ingest_bronze, api_runner, process_dynamic, process_relational]
-    [kpi_predictive_analysis, api_runner, process_dynamic, process_relational] >> join_and_smoke_test
+    branch_router >> [api_tasks["api-preflight"], kpi_ingest_bronze, process_dynamic, process_relational]
+    [api_complete, kpi_predictive_analysis, process_dynamic, process_relational] >> join_and_smoke_test
     join_and_smoke_test >> auto_provision_superset
 

@@ -1,0 +1,131 @@
+# Standalone sandbox, NOT an overlay for docker-compose.yml.
+# Only the runner script supplies these variables; no host ports or named volumes.
+x-storage-env: &storage-env
+  S3_ENDPOINT: ${SANDBOX_S3_ENDPOINT:?Prepare a sandbox plan first}
+  S3_BUCKET_NAME: ${SANDBOX_BUCKET:?Prepare a sandbox plan first}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Supply existing Ozone credentials}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?Supply existing Ozone credentials}
+  NESSIE_API_URL: http://sb-nessie:19120/api/v1
+
+services:
+  sb-postgres:
+    image: timescale/timescaledb@sha256:6343bdc87ca132c6b53acb26113a6bad1821d188fa39975a745f32ddd9757634
+    pull_policy: never
+    profiles: [file-regression]
+    restart: "no"
+    # Test metadata only; avoid the image's anonymous persistent PGDATA volume.
+    tmpfs:
+      - /var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: sandbox
+      POSTGRES_PASSWORD: ${SANDBOX_PG_PASSWORD:?Prepare first}
+      POSTGRES_DB: sandbox_files
+    networks: [sandbox]
+
+  sb-nessie:
+    image: ghcr.io/projectnessie/nessie:0.104.5
+    pull_policy: never
+    restart: "no"
+    environment:
+      QUARKUS_PROFILE: prod
+      NESSIE_VERSION_STORE_TYPE: IN_MEMORY
+    networks: [sandbox]
+
+  sb-trino:
+    image: trinodb/trino:435
+    pull_policy: never
+    restart: "no"
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Supply existing Ozone credentials}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Supply existing Ozone credentials}
+    volumes:
+      - ./lakehouse/trino/config.properties:/etc/trino/config.properties:ro
+      # Trino FileCatalogStore persists CREATE/DROP CATALOG here.
+      # Writable only in this plan's generated sandbox directory.
+      - ${SANDBOX_DIR:?Prepare first}/catalog:/etc/trino/catalog
+    networks: [sandbox, storage]
+
+  sb-worker:
+    image: lakehouse-dbt-runtime:core1.9.8-trino1.9.3
+    pull_policy: never
+    restart: "no"
+    cpuset: '0,1'
+    mem_limit: 512m
+    memswap_limit: 512m
+    command: [python, /service/worker.py]
+    environment:
+      <<: *storage-env
+      DBT_TRINO_HOST: sb-trino
+      DBT_TRINO_PORT: '8080'
+    volumes:
+      - ./lakehouse/dbt/service:/service:ro
+      - ./lakehouse/dbt/api_gold:/project:ro
+      - ./lakehouse/spark/dbt_gold_contract.py:/contract/dbt_gold_contract.py:ro
+      - ${SANDBOX_DIR:?Prepare first}/jobs:/artifacts
+    networks: [sandbox, storage]
+
+  sb-mock:
+    image: ${SANDBOX_MOCK_IMAGE:-newdirection-ctu-ioc-mock-api}
+    pull_policy: never
+    restart: "no"
+    environment:
+      MOCK_AUTH_REQUIRED: 'true'
+      MOCK_API_KEY: ${SANDBOX_MOCK_KEY:?Prepare first}
+    volumes:
+      - ${SANDBOX_DIR:?Prepare first}/fixtures/learning_outcomes.json:/app/app/data/learning_outcomes.json:ro
+      - ${SANDBOX_DIR:?Prepare first}/fixtures/teaching_progress.json:/app/app/data/teaching_progress.json:ro
+    networks: [sandbox]
+
+  sb-runner:
+    image: custom-airflow:2.9.2
+    pull_policy: never
+    restart: "no"
+    # The Airflow image entrypoint only bypasses the CLI for bash/python.
+    # A bare `sleep` is otherwise interpreted as `airflow sleep` and exits 2.
+    command: [bash, -c, "exec sleep infinity"]
+    environment:
+      <<: *storage-env
+      SANDBOX_TAG: ${SANDBOX_TAG:?Prepare first}
+      SANDBOX_PROJECT: ${SANDBOX_PROJECT:?Prepare first}
+      SANDBOX_PRODUCTION_NESSIE_URL: ${SANDBOX_PRODUCTION_NESSIE_URL:?Prepare first}
+      SANDBOX_PRODUCTION_BUCKET: ${SANDBOX_PRODUCTION_BUCKET:?Prepare first}
+      SANDBOX_MOCK_KEY: ${SANDBOX_MOCK_KEY:?Prepare first}
+      PYTHONPATH: /opt/airflow/spark
+      PYTHONDONTWRITEBYTECODE: '1'
+      AIRFLOW_HOME: /sandbox/airflow
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////sandbox/airflow/airflow.db
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__CORE__DAGS_FOLDER: /sandbox/empty-dags
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+      AIRFLOW__CORE__UNIT_TEST_MODE: 'true'
+      AIRFLOW__CORE__FERNET_KEY: ''
+      AIRFLOW__CORE__PARALLELISM: '1'
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: '1'
+      DBT_GOLD_WORKER_URL: http://sb-worker:8080
+      GOLD_TARGET_REF: main
+      TRINO_HOST: sb-trino
+      TRINO_PORT: '8080'
+      TRINO_HTTP_URL: http://sb-trino:8080
+      SPARK_LOCAL_IP: 127.0.0.1
+      PG_HOST: sandbox-postgres-disabled
+      PG_PORT: '5432'
+      PG_DATABASE: sandbox_disabled
+      PG_USER: sandbox_disabled
+      PG_PASSWORD: sandbox_disabled
+      GEMINI_API_KEY: ''
+      OPENMETADATA_JWT_TOKEN: ''
+      OPENMETADATA_HOST_PORT: http://sandbox-openmetadata-disabled:8585/api
+    volumes:
+      - ./lakehouse/spark:/opt/airflow/spark:ro
+      - ./lakehouse/dags:/opt/airflow/dags:ro
+      - ./scripts/verify_universal_api_sandbox.py:/sandbox-tool.py:ro
+      - ${SANDBOX_DIR:?Prepare first}:/sandbox
+    networks: [sandbox, storage]
+
+networks:
+  sandbox: {}
+  storage:
+    external: true
+    name: ${SANDBOX_STORAGE_NETWORK:?Prepare first}

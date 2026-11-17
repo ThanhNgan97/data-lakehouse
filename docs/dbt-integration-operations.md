@@ -11,6 +11,32 @@ References: [sandbox acceptance](dbt-integration-step-4.md) and
 [portal acceptance](dbt-integration-step-5.md). These establish functional
 acceptance on demo data, not production load or performance acceptance.
 
+## Model organization and change impact
+
+See the [Data Mart map](dbt-data-marts.md) for sources, output tables, model grains,
+dependency chains, tests and the procedure for adding fields/formulas.
+
+The project remains `lakehouse/dbt/api_gold` with profile `api_gold`. Under
+`models/staging`, `models/intermediate` and `models/marts`, models are grouped by
+`learning_outcomes`, `teaching_progress` and `kpi` as applicable. Each group has a
+local `schema.yml`; the former shared `models/schema.yml` has been split without
+removing the nine Teaching Progress not-null tests. Column descriptions and
+`config.meta` document data mart, layer, grain and related domain tests.
+
+Model basenames, refs, output aliases and runtime selectors are unchanged.
+Mart tags are `learning_outcomes`, `teaching_progress` and `kpi`; staging and
+intermediate models are included through the existing upstream selectors.
+Materialization stays ephemeral for staging/intermediate and table/Parquet for
+marts. Learning Fact hooks now sit under `marts.learning_outcomes` in project
+configuration, preserving the existing SET/RESET session behavior.
+
+SQL formulas and SQL tests are unchanged by this reorganization. KPI remains a
+sandbox-validated candidate, not a production KPI DAG cutover. The historical
+Step 2 evidence and generated `.runtime` targets retain their original paths.
+Use the current source tree for edits; do not edit old compiled SQL artifacts.
+Because project fingerprints include paths and YAML, prepare a new sandbox plan
+for any later live acceptance. Do not reuse an old plan after this reorganization.
+
 ## Prerequisites
 
 - Use the existing `newdirection` project in the repository root. Confirm its

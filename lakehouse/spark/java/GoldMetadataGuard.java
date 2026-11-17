@@ -7,19 +7,29 @@ import java.util.Map;
 
 /** Metadata-only Iceberg commits. Never starts Spark or rewrites Iceberg JSON. */
 public final class GoldMetadataGuard {
+    private static final String OUTPUT_PREFIXES =
+        "(teaching_progress_metrics|learning_outcomes_metrics|learning_outcomes_by_period|"
+        + "kpi_tong_hop_don_vi|kpi_chi_tiet_dashboard|kpi_so_sanh_ky|dm_chi_tieu|kpi_du_doan_tuong_lai)_";
+
     private static String env(String key) {
         String value = System.getenv(key);
         if (value == null || value.isEmpty()) throw new IllegalArgumentException("Missing " + key);
         return value;
     }
-    public static void main(String[] args) throws Exception {
+    // Keep identity validation independent of environment/catalog access so it can
+    // be exercised without touching Nessie or S3.
+    static void validateArguments(String[] args) {
         if (args.length < 2 || !args[0].matches("dbt_gold_[0-9a-f]{24}"))
             throw new IllegalArgumentException("Only isolated dbt work refs are allowed");
         String suffix = args[0].substring(9);
         for (int i = 1; i < args.length; i++) {
-            if (!args[i].matches("(teaching_progress_metrics|learning_outcomes_metrics|learning_outcomes_by_period)_" + suffix))
+            if (!args[i].matches(OUTPUT_PREFIXES + suffix))
                 throw new IllegalArgumentException("Output alias does not belong to work ref");
         }
+    }
+
+    public static void main(String[] args) throws Exception {
+        validateArguments(args);
         Configuration conf = new Configuration();
         conf.set("fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem");
         conf.set("fs.s3a.endpoint", env("S3_ENDPOINT"));

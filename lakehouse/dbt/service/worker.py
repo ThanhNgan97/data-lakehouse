@@ -16,7 +16,7 @@ import trino
 import requests
 
 sys.path[:0] = ["/contract"]
-from dbt_gold_contract import identity, DATASETS, outputs, SQL_VALIDATION_CONTRACT
+from dbt_gold_contract import identity, DATASETS, outputs, validation_contract, source_table, build_variables
 from result_gate import verify_results, verify_sealed_results
 
 TRINO_HOST = os.environ.get("DBT_TRINO_HOST", "trino")
@@ -106,12 +106,8 @@ def execute(payload):
                    DBT_TARGET_SCHEMA="gold", DBT_TARGET_PATH=str(directory / "target"),
                    DBT_LOG_PATH=str(directory / "logs"))
         selector = DATASETS[payload["dataset"]][0]
-        learning = payload["dataset"] == "education.learning_outcomes"
-        alias_var = "learning_gold_alias" if learning else "gold_alias"
-        variables = {alias_var: alias}
-        if learning:
-            variables["learning_period_alias"] = outputs(payload["dataset"], payload["run_id"])["learning_outcomes_by_period"]
-        source_key = "silver." + payload["dataset"].split(".")[-1]
+        variables = build_variables(payload["dataset"], payload["run_id"])
+        source_key = ".".join(source_table(payload["dataset"]).split(".")[-2:])
         source_response = requests.get(os.environ["NESSIE_API_URL"].rstrip("/") + "/contents/" + source_key,
                                        params={"ref": ref}, timeout=30)
         source_response.raise_for_status()
@@ -141,7 +137,7 @@ def execute(payload):
                                     params={"ref": ref, "hashOnRef": build_hash}, timeout=30)
             response.raise_for_status()
             candidates[name] = response.json()
-        state.update(status="passed", dataset=payload["dataset"], validation_contract=SQL_VALIDATION_CONTRACT,
+        state.update(status="passed", dataset=payload["dataset"], validation_contract=validation_contract(payload["dataset"]),
                      source_content=source_before, artifact_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
                      result_summary=summary, project_sha256=project_hash, build_ref_hash=build_hash,
                      candidate_contents=candidates)
@@ -184,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
             if state.get("status") == "passed":
                 # Re-read the sealed artifact on every successful receipt, including publish retries.
                 artifact = ROOT / job / "target/run_results.json"
-                if state.get("validation_contract") != SQL_VALIDATION_CONTRACT or state.get("catalog_cleanup_failed"):
+                if state.get("validation_contract") != validation_contract(state["dataset"]) or state.get("catalog_cleanup_failed"):
                     raise RuntimeError("Unknown or incomplete build contract")
                 verify_sealed_results(artifact, state["dataset"], state["artifact_sha256"])
             self.respond(200, state)

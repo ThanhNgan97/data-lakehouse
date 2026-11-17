@@ -1,0 +1,43 @@
+version: 2
+models:
+  - name: stg_kpi
+    description: "Đọc source silver.kpi_cusc_master. SELECT * giữ cột Silver và thêm khóa sắp xếp quý; không đọc trực tiếp PDF và không đổi grain. Các cột truy vết phụ có thể được giữ theo nguồn."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "staging"
+        grain: ["ma_chi_tieu", "quy_danh_gia"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Mã chỉ tiêu kỹ thuật; fixture tách PM-MT11 thành hai mã con có mã gốc để truy vết."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: quy_danh_gia
+        description: "Nhãn quý Qn/YYYY."
+      - name: noi_dung_muc_tieu
+        description: "Mô tả chỉ tiêu nguồn."
+      - name: dinh_ky_thu_thap
+        description: "Chu kỳ nguồn (Quý, 6 tháng, Năm); không tự suy luận trạng thái từ chu kỳ."
+      - name: muc_dang_ky
+        description: "Mức đăng ký dạng chuỗi nguồn."
+      - name: muc_dang_ky_numeric
+        description: "Giá trị số Silver; phần trăm giữ theo thang 0–100, không chia 100."
+      - name: muc_dat
+        description: "Mức đạt dạng chuỗi nguồn; có thể chứa trạng thái phi số."
+      - name: muc_dat_numeric
+        description: "Giá trị số Silver; văn bản phi số có NULL."
+      - name: ket_qua_he_thong
+        description: "ĐẠT/KHÔNG ĐẠT/CHƯA ĐẾN KỲ ĐÁNH GIÁ từ nguồn; không tính lại bằng so sánh lớn hơn."
+      - name: nguyen_nhan
+        description: "Nguyên nhân nguồn; ô trống có thể NULL."
+      - name: hanh_dong_khac_phuc
+        description: "Kế hoạch khắc phục từ nguồn."
+      - name: file_nguon
+        description: "Tên file nguồn."
+      - name: minh_chung_type
+        description: "Loại minh chứng."
+      - name: minh_chung_path
+        description: "Định danh minh chứng; fixture dùng source-sha256 và trang, không phải URL truy cập."
+      - name: quy_danh_gia_sort_key
+        description: "Năm × 10 + quý, tách bằng regex và TRY_CAST. Chuỗi không chuyển được có NULL; test riêng kiểm tra quý hợp lệ."

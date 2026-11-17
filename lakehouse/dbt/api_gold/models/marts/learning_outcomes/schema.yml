@@ -1,0 +1,106 @@
+version: 2
+models:
+  - name: fct_learning_outcomes
+    description: "Đọc ref int_learning_outcomes_periods, tạo Fact chi tiết và chênh lệch kỳ. Alias mặc định learning_outcomes_metrics; runtime truyền learning_gold_alias để ghi candidate riêng."
+    config:
+      meta:
+        data_mart: "education.learning_outcomes"
+        layer: "marts"
+        grain: ["ma_chuong_trinh", "nam_hoc", "hoc_ky"]
+        domain_sql_tests: ["learning_outcomes_grain", "learning_outcomes_lineage_part_0", "learning_outcomes_lineage_part_1", "learning_outcomes_lineage_part_2", "learning_outcomes_lineage_part_3", "learning_outcomes_periods", "learning_outcomes_reconciliation", "learning_outcomes_row_checks", "learning_outcomes_schema", "learning_period_grain", "learning_period_reconciliation", "learning_period_row_checks", "learning_period_schema"]
+    columns:
+      - name: ma_chuong_trinh
+        description: "Mã chương trình; cùng nam_hoc và hoc_ky xác định grain."
+      - name: ten_chuong_trinh
+        description: "Tên chương trình từ Silver."
+      - name: nam_hoc
+        description: "Nhãn năm học dạng YYYY-YYYY; giữ từ nguồn."
+      - name: hoc_ky
+        description: "Học kỳ trong năm học."
+      - name: so_sinh_vien
+        description: "Số sinh viên theo chương trình–kỳ do nguồn cung cấp."
+      - name: so_luot_hoc_phan_dat
+        description: "Tử số tính tỷ lệ qua học phần; số lượt, không phải số người duy nhất."
+      - name: tong_luot_hoc_phan
+        description: "Mẫu số tính tỷ lệ qua học phần."
+      - name: tong_diem_gpa
+        description: "Tổng điểm GPA do nguồn cung cấp, dùng cùng so_sinh_vien_tinh_gpa."
+      - name: so_sinh_vien_tinh_gpa
+        description: "Mẫu số tính GPA; không khẳng định duy nhất xuyên chương trình."
+      - name: so_sinh_vien_canh_bao
+        description: "Số sinh viên cảnh báo theo nguồn."
+      - name: so_sinh_vien_nguy_co_nghi_hoc
+        description: "Số sinh viên nguy cơ nghỉ học theo nguồn."
+      - name: so_sinh_vien_dung_tien_do
+        description: "Tử số tính tỷ lệ đúng tiến độ."
+      - name: so_sinh_vien_danh_gia_tien_do
+        description: "Mẫu số tính tỷ lệ đúng tiến độ."
+      - name: nam_bat_dau
+        description: "Năm đầu từ regex ^(\\d{4})- của nam_hoc; chuỗi rỗng đổi NULL trước ép integer."
+      - name: ty_le_qua_hoc_phan
+        description: "so_luot_hoc_phan_dat / tong_luot_hoc_phan × 100. Mẫu số <= 0 hoặc NULL cho NULL; không làm tròn tại đây."
+      - name: gpa_trung_binh
+        description: "tong_diem_gpa / so_sinh_vien_tinh_gpa. Mẫu số <= 0 hoặc NULL cho NULL."
+      - name: ty_le_dung_tien_do
+        description: "so_sinh_vien_dung_tien_do / so_sinh_vien_danh_gia_tien_do × 100. Mẫu số <= 0 hoặc NULL cho NULL."
+      - name: nam_hoc_truoc
+        description: "Năm học của dòng trước trong cùng chương trình, sắp nam_bat_dau rồi hoc_ky."
+      - name: hoc_ky_truoc
+        description: "Học kỳ của dòng trước có trong dữ liệu; không tự bổ sung kỳ thiếu."
+      - name: ty_le_qua_hoc_phan_truoc
+        description: "LAG tỷ lệ qua học phần; dòng đầu chương trình có NULL."
+      - name: gpa_trung_binh_truoc
+        description: "LAG GPA; không bỏ qua dòng có giá trị NULL."
+      - name: ty_le_dung_tien_do_truoc
+        description: "LAG tỷ lệ đúng tiến độ; dòng đầu chương trình có NULL."
+      - name: chenh_lech_ty_le_qua_hoc_phan_pp
+        description: "Hiện tại trừ kỳ trước, đơn vị điểm phần trăm; thiếu một vế cho NULL."
+      - name: chenh_lech_gpa_trung_binh
+        description: "GPA hiện tại trừ GPA kỳ trước; không phải tăng trưởng phần trăm."
+      - name: chenh_lech_ty_le_dung_tien_do_pp
+        description: "Hiện tại trừ kỳ trước, đơn vị điểm phần trăm; thiếu một vế cho NULL."
+      - name: source_record_id
+        description: "Mã bản ghi Silver gốc; đổi tên từ ma_ban_ghi, không phát sinh ID mới."
+      - name: source_updated_at
+        description: "Thời điểm nguồn cập nhật, đổi tên từ thoi_gian_cap_nhat_nguon; khác thời điểm tạo Gold."
+      - name: source_batch_id
+        description: "Đợt nạp Silver gốc, đổi tên từ _batch_id."
+      - name: source_record_checksum
+        description: "Checksum nguồn, đổi tên từ _record_checksum; không tính lại tại model này."
+      - name: _gold_updated_at
+        description: "Thời điểm tạo kết quả Gold, timestamp(6) with time zone; không phải thời điểm nguồn cập nhật."
+  - name: agg_learning_outcomes_by_period
+    description: "Đọc ref fct_learning_outcomes, tổng hợp tử số/mẫu số rồi tính lại tỷ lệ toàn kỳ. Không AVG tỷ lệ chương trình và không khẳng định số người duy nhất. Alias learning_outcomes_by_period, có thể ghi candidate qua learning_period_alias."
+    config:
+      meta:
+        data_mart: "education.learning_outcomes"
+        layer: "marts"
+        grain: ["nam_hoc", "hoc_ky"]
+        domain_sql_tests: ["learning_outcomes_grain", "learning_outcomes_lineage_part_0", "learning_outcomes_lineage_part_1", "learning_outcomes_lineage_part_2", "learning_outcomes_lineage_part_3", "learning_outcomes_periods", "learning_outcomes_reconciliation", "learning_outcomes_row_checks", "learning_outcomes_schema", "learning_period_grain", "learning_period_reconciliation", "learning_period_row_checks", "learning_period_schema"]
+    columns:
+      - name: nam_hoc
+        description: "Nhãn năm học dạng YYYY-YYYY; giữ từ nguồn."
+      - name: hoc_ky
+        description: "Học kỳ trong năm học."
+      - name: so_chuong_trinh
+        description: "COUNT DISTINCT mã chương trình trong năm học–học kỳ."
+      - name: so_luot_hoc_phan_dat
+        description: "SUM lượt học phần đạt của các chương trình cùng kỳ."
+      - name: tong_luot_hoc_phan
+        description: "SUM tổng lượt học phần cùng kỳ."
+      - name: ty_le_qua_hoc_phan
+        description: "SUM lượt đạt / SUM tổng lượt × 100; không AVG tỷ lệ chương trình. Mẫu số <=0 hoặc NULL cho NULL."
+      - name: tong_diem_gpa
+        description: "SUM tổng điểm GPA cùng kỳ."
+      - name: so_sinh_vien_tinh_gpa
+        description: "SUM mẫu số GPA; không COUNT DISTINCT người học."
+      - name: gpa_trung_binh
+        description: "SUM tổng điểm GPA / SUM số sinh viên tính GPA; mẫu số <=0 hoặc NULL cho NULL."
+      - name: so_sinh_vien_dung_tien_do
+        description: "SUM số sinh viên đúng tiến độ cùng kỳ."
+      - name: so_sinh_vien_danh_gia_tien_do
+        description: "SUM số sinh viên đánh giá tiến độ cùng kỳ."
+      - name: ty_le_dung_tien_do
+        description: "SUM đúng tiến độ / SUM được đánh giá × 100; mẫu số <=0 hoặc NULL cho NULL."
+      - name: _gold_updated_at
+        description: "Thời điểm tạo kết quả Gold, timestamp(6) with time zone; không phải thời điểm nguồn cập nhật."

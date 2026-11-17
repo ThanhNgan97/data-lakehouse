@@ -1,0 +1,1 @@
+{{ assert_output_schema(ref('kpi_du_doan_tuong_lai'), [('ma_chi_tieu', 'varchar'), ('nhom_don_vi', 'varchar'), ('ten_phong_ban', 'varchar'), ('quy_hien_tai', 'varchar'), ('muc_dat_hien_tai', 'double'), ('quy_du_doan', 'varchar'), ('muc_dat_du_doan', 'double'), ('avg_growth_pct', 'double'), ('thoi_gian_du_doan', 'timestamp(6) with time zone')]) }}

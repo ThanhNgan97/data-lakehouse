@@ -125,7 +125,7 @@ API Bronze batch for the uploaded file. This is an intentional boundary change.
 validate_input -> input_router
   API -> api_flow.api_preflight -> ingest_bronze -> check_ingestion_result
     COMMITTED -> validate_bronze -> process_silver -> validate_silver
-      -> prepare_gold -> process_gold -> validate_gold -> publish_gold
+      -> dbt_prepare_gold -> dbt_process_gold -> dbt_validate_gold -> dbt_publish_gold
       -> trino_smoke_test -> complete
     NO_CHANGE -> no_change -> complete
   FILE -> ai_semantic_profiler -> branch_router
@@ -389,3 +389,27 @@ The full selected suite passed 101 tests after these fixes. The failed run's
 audit.json confirms application main and both checkpoint fingerprints unchanged.
 Retain this run's evidence/bucket, clean its owned containers and use a fresh
 plan. Sandbox live acceptance is still pending; this is not a successful build.
+
+## Quy ước task dbt trong Universal — 2026-11-06
+
+Trong cả `api_flow` và `kpi_flow`, bốn task Gold được đặt tên:
+`dbt_prepare_gold` → `dbt_process_gold` → `dbt_validate_gold` → `dbt_publish_gold`.
+Tiền tố bao gồm cả các bước chuẩn bị/công bố thuộc vòng đời dbt; không có nghĩa
+mọi bước đều trực tiếp chạy SQL model. Bronze, Silver, routing, smoke và Superset
+giữ tên hiện tại. DAG `api_dataset_pipeline` cũ đang pause giữ nguyên task ID.
+
+Chỉ task ID thay đổi; CLI command, op_kwargs, công thức, thứ tự task, trigger rule,
+run ID và đường dữ liệu giữ nguyên. XCom KPI dùng `kpi_flow.dbt_publish_gold`.
+Backend polling ưu tiên tên mới nếu xuất hiện, hỗ trợ tên cũ cho lịch sử; UI nhận
+cả hai cách đặt tên. Không đổi tên các task instance lịch sử trong metadata DB.
+
+Triển khai khi không có lượt queued/running; pause Universal trong lúc cập nhật,
+kiểm tra import/Graph rồi khôi phục trạng thái pause ban đầu. Không clear một
+lượt lịch sử để chuyển nó sang tên mới; cần dùng lượt mới nếu muốn kiểm chứng.
+Các plan sandbox đã chuẩn bị trước lần đổi code này cần được prepare lại để khớp
+fingerprint và bản snapshot DAG mới. Cleanup plan cũ vẫn dùng plan cũ của chính nó.
+
+Kiểm chứng đổi tên: 36 kiểm thử backend/UI classifier PASS; bộ Graph/regression
+chạy 64 tests, 63 PASS và 1 expected failure đã biết của suy luận khóa `amount_paid`.
+Bộ regression phải có baseline pin `f3856c5`; chạy thiếu baseline không phải kết quả
+kiểm chứng hợp lệ. Không chạy workload hay trigger DAG trong bước đổi tên.

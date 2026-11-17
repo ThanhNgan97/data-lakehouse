@@ -1,0 +1,55 @@
+version: 2
+models:
+  - name: int_kpi_summary_metrics
+    description: "Đọc ref stg_kpi. Lọc chưa đến kỳ, GROUP BY quý/đơn vị, tính tổng, trung bình, tỷ lệ rồi global percent_rank; chưa phân TIER hoặc tính risk."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "intermediate"
+        grain: ["quy_danh_gia", "nhom_don_vi"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: quy_danh_gia
+        description: "Nhãn quý Qn/YYYY."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: tong_chi_tieu_danh_gia
+        description: "COUNT sau lọc trạng thái khác CHƯA ĐẾN KỲ ĐÁNH GIÁ; trạng thái NULL cũng bị loại."
+      - name: total_records
+        description: "Cùng COUNT với tong_chi_tieu_danh_gia, không phải tổng mọi dòng Silver."
+      - name: so_chi_tieu_dat
+        description: "COUNT_IF trạng thái ĐẠT."
+      - name: so_chi_tieu_khong_dat
+        description: "COUNT_IF trạng thái KHÔNG ĐẠT."
+      - name: sum_muc_dat_numeric
+        description: "ROUND SUM(COALESCE numeric,0),2; giữ công thức cũ dù có thể gộp các thang đo khác nhau."
+      - name: avg_muc_dat_numeric
+        description: "ROUND AVG(COALESCE numeric,0),2; thay NULL bằng 0 trước AVG, không bỏ qua NULL."
+      - name: ty_le_hoan_thanh_phan_tram
+        description: "ROUND số ĐẠT / tổng được đánh giá × 100,2."
+      - name: p_rank
+        description: "PERCENT_RANK theo tỷ lệ giảm dần trên toàn bộ các dòng quý–đơn vị; không partition theo quý, tỷ lệ bằng nhau cùng rank."
+
+  - name: int_kpi_forecast_wma
+    description: "Chronological WMA over valid growth periods; no cap or accuracy claim."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "intermediate"
+        grain: ["ma_chi_tieu"]
+        domain_sql_tests: ["kpi_forecast_rules", "kpi_forecast_schema"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Indicator identifier."
+      - name: nhom_don_vi
+        description: "Latest unit."
+      - name: ten_phong_ban
+        description: "Latest department name."
+      - name: quy_hien_tai
+        description: "Latest chronological quarter."
+      - name: muc_dat_hien_tai
+        description: "Latest value; NULL remains NULL."
+      - name: quy_du_doan
+        description: "Following calendar quarter."
+      - name: avg_growth_pct
+        description: "Weighted mean of non-null growth, weights 1..N; defaults to 0."

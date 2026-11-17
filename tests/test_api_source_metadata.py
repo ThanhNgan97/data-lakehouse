@@ -245,6 +245,21 @@ def test_poll_pinned_dag_outcome_and_no_conf_or_secret_leak(monkeypatch, dag, no
     assert 'private' not in str(result)
 
 
+@pytest.mark.parametrize('states,expected', [
+    ({'api_flow.dbt_publish_gold':'success'}, 'COMMITTED'),
+    ({'api_flow.publish_gold':'success'}, 'COMMITTED'),
+    ({'api_flow.publish_gold':'success','api_flow.dbt_publish_gold':'failed'}, None),
+])
+def test_poll_supports_new_dbt_task_ids_and_old_history(monkeypatch,states,expected):
+    from unittest.mock import Mock
+    monkeypatch.setattr(api_sources.requests,'get',Mock(side_effect=[
+        _airflow_response(state='success'),
+        _airflow_response(task_instances=[{'task_id':name,'state':state} for name,state in states.items()])]))
+    result=api_sources.get_api_dataset_pipeline_status('manual:rename',
+        dag_id='universal_lakehouse_pipeline',current_user=SimpleNamespace(id=7))
+    assert result['outcome']==expected
+
+
 def test_old_client_finds_historical_run_after_configuration_changes(monkeypatch):
     from unittest.mock import Mock
     get = Mock(side_effect=[_airflow_response(404), _airflow_response(state='success'),
@@ -328,6 +343,12 @@ def test_frontend_stage_mapping_uses_real_function_without_browser():
     script = "const assert = require('node:assert/strict');\nlet pipeline;\n" + function + "\n"
     cases = [
         ({'tasks': [{'task_id': 'api_flow.prepare_gold', 'state': 'running'}]}, 2, 'running'),
+        ({'tasks': [{'task_id': 'api_flow.dbt_prepare_gold', 'state': 'running'}]}, 2, 'running'),
+        ({'tasks': [{'task_id': 'api_flow.dbt_process_gold', 'state': 'running'}]}, 2, 'running'),
+        ({'tasks': [{'task_id': 'api_flow.dbt_validate_gold', 'state': 'failed'}]}, 2, 'failed'),
+        ({'tasks': [{'task_id': 'api_flow.dbt_publish_gold', 'state': 'upstream_failed'}]}, 2, 'failed'),
+        ({'tasks': [{'task_id': 'api_flow.dbt_' + name + '_gold', 'state':'success'}
+                    for name in ('prepare','process','validate','publish')]}, 2, 'success'),
         ({'tasks': [{'task_id': 'api_flow.publish_gold', 'state': 'failed'}]}, 2, 'failed'),
         ({'tasks': [{'task_id': 'join_and_smoke_test', 'state': 'success'},
                     {'task_id': 'auto_provision_superset', 'state': 'success'}]}, 3, 'success'),
@@ -342,3 +363,44 @@ def test_frontend_stage_mapping_uses_real_function_without_browser():
         script += 'pipeline = ' + json.dumps(pipeline) + '; assert.equal(pipelineTaskState(' + str(index) + '), ' + json.dumps(expected) + ');\n'
     subprocess.run(['node', '-'], input=script, text=True, capture_output=True, check=True, timeout=30)
 
+
+
+@pytest.mark.parametrize('enabled,owner',[(False,'api'),(True,'document'),(False,'')])
+def test_kpi_trigger_stays_disabled_without_explicit_api_ownership(monkeypatch,enabled,owner):
+    from unittest.mock import Mock
+    monkeypatch.setattr(api_sources,'KPI_API_ENABLED',enabled)
+    monkeypatch.setattr(api_sources,'KPI_SOURCE_OWNER',owner)
+    monkeypatch.setitem(api_sources.DEMO_SCENARIOS,'kpi.cusc',{'dashboard_slug':'kpi-cusc-api'})
+    post=Mock();monkeypatch.setattr(api_sources.requests,'post',post)
+    with pytest.raises(HTTPException) as error:
+        api_sources.trigger_api_dataset_pipeline('kpi.cusc',api_sources.TriggerApiPipelineRequest(source_url='http://mock/api/v1/kpi/cusc'),current_user=SimpleNamespace(id=7),db=Mock())
+    assert error.value.status_code==503
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize('encoding',['object','json','python'])
+@pytest.mark.parametrize('verified',[False,True])
+def test_kpi_poll_only_exposes_dashboard_after_verified_provision(monkeypatch,verified,encoding):
+    from unittest.mock import Mock
+    import json
+    value={'dataset_id':'kpi.cusc','dashboard_slug':'kpi-cusc-api','imported':True,'dashboard_verified':verified}
+    if encoding=='json':value=json.dumps(value)
+    elif encoding=='python':value=repr(value)
+    monkeypatch.setattr(api_sources.requests,'get',Mock(side_effect=[
+        _airflow_response(state='success'),
+        _airflow_response(task_instances=[{'task_id':'api_flow.publish_gold','state':'success'}]),
+        _airflow_response(value=value)]))
+    result=api_sources.get_api_dataset_pipeline_status('portal_api__cusc__unit',dag_id='universal_lakehouse_pipeline',current_user=SimpleNamespace(id=7))
+    assert result['outcome']=='COMMITTED'
+    assert result['dashboard_ready'] is verified
+    assert result['dashboard_slug']==('kpi-cusc-api' if verified else None)
+
+
+def test_kpi_failed_run_never_claims_dashboard_success(monkeypatch):
+    from unittest.mock import Mock
+    get=Mock(side_effect=[_airflow_response(state='failed'),_airflow_response(task_instances=[])])
+    monkeypatch.setattr(api_sources.requests,'get',get)
+    result=api_sources.get_api_dataset_pipeline_status('portal_api__cusc__failed',dag_id='universal_lakehouse_pipeline',current_user=SimpleNamespace(id=7))
+    assert result.get('dashboard_ready') is not True
+    assert result['outcome'] is None
+    assert get.call_count==2

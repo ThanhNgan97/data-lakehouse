@@ -6,14 +6,22 @@ model-paths: [models]
 test-paths: [tests]
 models:
   api_gold:
+    intermediate:
+      +materialized: ephemeral
     staging:
       +materialized: ephemeral
     marts:
       +materialized: table
       +properties:
         format: "'PARQUET'"
-      fct_learning_outcomes:
-        +pre-hook:
-          - "SET SESSION {{ target.database }}.collect_extended_statistics_on_write = false"
-        +post-hook:
-          - "RESET SESSION {{ target.database }}.collect_extended_statistics_on_write"
+      learning_outcomes:
+        +tags: [learning_outcomes]
+        fct_learning_outcomes:
+          +pre-hook:
+            - "SET SESSION {{ target.database }}.collect_extended_statistics_on_write = false"
+          +post-hook:
+            - "RESET SESSION {{ target.database }}.collect_extended_statistics_on_write"
+      teaching_progress:
+        +tags: [teaching_progress]
+      kpi:
+        +tags: [kpi]

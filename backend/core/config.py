@@ -57,3 +57,7 @@ URL_INGESTION_ENABLED = os.getenv("URL_INGESTION_ENABLED", "true").lower() == "t
 URL_CHECKSUM_DEDUP_ENABLED = os.getenv("URL_CHECKSUM_DEDUP_ENABLED", "false").lower() == "true"
 GOOGLE_DRIVE_INGESTION_ENABLED = os.getenv("GOOGLE_DRIVE_INGESTION_ENABLED", "true").lower() == "true"
 
+
+# Explicit rollout gate: do not enable before reviewed KPI source/schema readiness.
+KPI_API_ENABLED = os.getenv("KPI_API_ENABLED", "false").lower() == "true"
+KPI_SOURCE_OWNER = os.getenv("KPI_SOURCE_OWNER", "")

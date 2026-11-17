@@ -103,3 +103,27 @@ class ResultGateTest(unittest.TestCase):
         data["metadata"]["dbt_version"] = "unknown"
         with self.assertRaises(RuntimeError):
             self.verify(data)
+
+
+class KpiResultGateTest(unittest.TestCase):
+    def test_complete_kpi_bundle_and_each_missing_or_skipped_node(self):
+        import copy
+        from result_gate import CONTRACTS
+        dataset = "kpi.cusc"
+        models, tests = CONTRACTS[dataset]
+        rows = ([{"unique_id": "model.api_gold." + name, "status": "success"} for name in sorted(models)]
+                + [{"unique_id": "test.api_gold." + name, "status": "pass", "failures": 0} for name in sorted(tests)])
+        data = {"args": {"which": "build"}, "metadata": {"dbt_version": "1.9.8"}, "results": rows}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "run_results.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(verify_results(path, dataset)["models"], 5)
+            for index in range(len(rows)):
+                for kind in ("missing", "skipped", "duplicate"):
+                    bad = copy.deepcopy(data)
+                    if kind == "missing": bad["results"].pop(index)
+                    elif kind == "duplicate": bad["results"].append(bad["results"][index])
+                    else: bad["results"][index]["status"] = "skipped"
+                    path.write_text(json.dumps(bad), encoding="utf-8")
+                    with self.subTest(index=index, kind=kind), self.assertRaises(RuntimeError):
+                        verify_results(path, dataset)

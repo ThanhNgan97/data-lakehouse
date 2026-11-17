@@ -5,6 +5,8 @@ sources:
     schema: silver
     description: Canonical Silver on the isolated Nessie ref selected by Trino.
     tables:
+      - name: kpi_cusc_master
+        description: KPI Silver; business key ma_chi_tieu and quy_danh_gia.
       - name: teaching_progress
         description: Demo/assumed source contract, not a verified production CTU IOC contract.
       - name: learning_outcomes

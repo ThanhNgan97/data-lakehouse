@@ -179,3 +179,42 @@ class GoldRuntimeTest(unittest.TestCase):
         with patch.object(runtime, "load", return_value=s), patch.object(runtime, "worker_result", return_value=worker(s)), patch.object(runtime, "head", side_effect=lambda ref: "valid" if ref == s["ref"] else "partial_commit"), patch.object(runtime, "content", side_effect=content), patch.object(runtime, "api") as api, self.assertRaises(RuntimeError):
             runtime.publish(CONFIG, "unit-run")
         api.assert_not_called()
+
+
+class KpiBundlePublicationTest(unittest.TestCase):
+    def test_five_outputs_commit_together_and_partial_bundle_is_refused(self):
+        from kpi_gold_orchestration import CONFIG as kpi
+        s = state()
+        s.update(dataset=kpi.dataset)
+        s["job"], s["ref"], s["alias"] = identity(kpi.dataset, "unit-run")
+        from dbt_gold_contract import validation_contract
+        s["validation_contract"] = validation_contract(kpi.dataset)
+        s["outputs"] = {name: {"alias": alias, "original_content": None}
+                        for name, alias in outputs(kpi.dataset, "unit-run").items()}
+        s["candidate_contents"] = {name: {"type": "ICEBERG_TABLE", "metadataLocation": "s3a://bucket/"+name}
+                                   for name in s["outputs"]}
+        def lookup(ref, key, hash_value=None):
+            return s["candidate_contents"][key.split(".")[-1]] if hash_value == "committed" else None
+        with patch.object(runtime, "load", return_value=s), patch.object(runtime, "worker_result", return_value=worker(s)), patch.object(runtime, "head", side_effect=lambda ref: "valid" if ref == s["ref"] else "base"), patch.object(runtime, "content", side_effect=lookup), patch.object(runtime, "api", return_value={"hash": "committed"}) as api, patch.object(runtime, "save"):
+            runtime.publish(kpi, "unit-run")
+            self.assertEqual(len(api.call_args.kwargs["json"]["operations"]), 5)
+        s["phase"] = "validated"
+        s["candidate_contents"].pop("kpi_du_doan_tuong_lai")
+        with patch.object(runtime, "load", return_value=s), patch.object(runtime, "worker_result", return_value=worker(s)), patch.object(runtime, "head", return_value="valid"), patch.object(runtime, "api") as api:
+            with self.assertRaises(RuntimeError): runtime.publish(kpi, "unit-run")
+            api.assert_not_called()
+
+
+class KpiProductionTargetTest(unittest.TestCase):
+    def test_explicit_universal_prepare_uses_main_and_snapshots_five_outputs(self):
+        from kpi_gold_orchestration import CONFIG
+        run='universal_lakehouse_pipeline::unit-main'
+        def content(ref,key,h):
+            if key=='silver.kpi_cusc_master':return {'type':'ICEBERG_TABLE','metadataLocation':'s3://source'}
+            if key=='gold':return {'type':'NAMESPACE'}
+            return None
+        with patch.dict(os.environ,{'GOLD_TARGET_REF':'main','KPI_GOLD_MODE':'universal'}),patch.object(runtime,'load',return_value=None),patch.object(runtime,'head',return_value='base'),patch.object(runtime,'content',side_effect=content),patch.object(runtime,'api') as api,patch.object(runtime,'save'):
+            result=runtime.prepare(CONFIG,run)
+            self.assertEqual(result['target_ref'],'main')
+            self.assertEqual(len(result['outputs']),5)
+            self.assertEqual(api.call_args.kwargs['params']['sourceRefName'],'main')

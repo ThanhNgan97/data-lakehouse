@@ -63,8 +63,11 @@ class FileBranchRegressionTest(unittest.TestCase):
         if not baseline:
             self.fail("Run through verify_universal_regression.py to supply the pinned baseline")
         current = bash_commands(DAG_FILE)
-        self.assertEqual(len(current), 6)
-        self.assertEqual(current, bash_commands(baseline))
+        self.assertEqual(len(current), 4)
+        previous = bash_commands(baseline)
+        previous.pop("silver_to_gold")
+        previous.pop("predictive_analysis")
+        self.assertEqual(current, previous)
 
     def test_shared_smoke_and_provision_have_explicit_reviewed_changes(self):
         baseline = os.environ.get("UNIVERSAL_C1_BASELINE_DAG")
@@ -107,7 +110,7 @@ class FileBranchRegressionTest(unittest.TestCase):
              "relational_flow.process_relational_context"})
         join = dag.get_task("join_and_smoke_test")
         self.assertEqual(join.upstream_task_ids,
-            {"api_flow.complete", "kpi_flow.predictive_analysis", "generic_flow.process_dynamic_silver_gold",
+            {"api_flow.complete", "kpi_flow.dbt_publish_gold", "generic_flow.process_dynamic_silver_gold",
              "relational_flow.process_relational_context"})
         self.assertEqual(join.trigger_rule, TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS)
         self.assertEqual(dag.get_task("auto_provision_superset").trigger_rule, TriggerRule.ALL_SUCCESS)

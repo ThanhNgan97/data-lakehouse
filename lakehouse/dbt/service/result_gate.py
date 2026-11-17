@@ -19,6 +19,8 @@ TEACHING_TESTS = {
     "source_updated_at", "source_batch_id", "source_record_checksum", "_gold_updated_at",
 )}
 CONTRACTS = {
+    "kpi.cusc": ({"kpi_tong_hop_don_vi", "kpi_chi_tiet_dashboard", "kpi_so_sanh_ky", "dm_chi_tieu", "kpi_du_doan_tuong_lai"},
+                 {"kpi_grain", "kpi_reconciliation", "kpi_business_rules", "kpi_output_schema", "kpi_forecast_rules", "kpi_forecast_schema"}),
     "education.learning_outcomes": (
         {"fct_learning_outcomes", "agg_learning_outcomes_by_period"}, LEARNING_TESTS),
     "education.teaching_progress": ({"fct_teaching_progress"}, TEACHING_TESTS),

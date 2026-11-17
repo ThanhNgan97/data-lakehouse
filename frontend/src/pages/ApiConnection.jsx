@@ -104,12 +104,14 @@ export default function ApiConnection() {
     token: "",
   });
 
+  const kpiDashboardReady = selectedId && pipeline.state === "success" && pipeline.dashboardReady === true;
   const filteredSources = useMemo(
     () => sources.filter((source) => source.name.toLowerCase().includes(search.toLowerCase())),
     [search, sources],
   );
 
   const selectedSource = sources.find((source) => source.id === selectedId);
+  const canShowDashboard = Boolean(selectedSource?.dashboardSlug) && (selectedSource.datasetId !== "kpi.cusc" || kpiDashboardReady);
   const airflowDagUrl = pipeline.dagId
     ? `${AIRFLOW_ORIGIN}/dags/${encodeURIComponent(pipeline.dagId)}/grid${pipeline.runId ? `?dag_run_id=${encodeURIComponent(pipeline.runId)}` : ""}`
     : `${AIRFLOW_ORIGIN}/home`;
@@ -165,6 +167,8 @@ export default function ApiConnection() {
           ...current,
           dagId: response.data.dag_id,
           outcome: response.data.outcome,
+          dashboardReady: response.data.dashboard_ready,
+          dashboardSlug: response.data.dashboard_slug,
           state: response.data.state || "unknown",
           tasks: response.data.tasks || [],
           error: "",
@@ -473,7 +477,9 @@ export default function ApiConnection() {
       ["prepare_gold", "process_gold", "validate_gold", "publish_gold"],
       ["trino_smoke_test", "join_and_smoke_test", "auto_provision_superset"],
     ];
-    const matches = pipeline.tasks.filter((task) => taskGroups[index].includes(task.task_id.replace(/^api_flow\./, "")));
+    const matches = pipeline.tasks.filter((task) => taskGroups[index].includes(
+      task.task_id.replace(/^api_flow\./, "").replace(/^dbt_/, ""),
+    ));
     if (matches.some((task) => ["failed", "upstream_failed"].includes(task.state))) return "failed";
     if (matches.some((task) => ["running", "queued", "scheduled"].includes(task.state))) return "running";
     if (pipeline.outcome === "NO_CHANGE") {
@@ -648,7 +654,7 @@ export default function ApiConnection() {
               {pipeline.state === "idle" && "Sẵn sàng đồng bộ dữ liệu API."}
               {pipeline.state === "starting" && "Đang gửi yêu cầu khởi chạy đến Airflow..."}
               {["queued", "running"].includes(pipeline.state) && `Đang xử lý ${selectedSource?.name}.`}
-              {pipeline.state === "success" && (pipeline.outcome === "NO_CHANGE" ? "Nguồn không có dữ liệu mới; giữ nguyên Gold và dashboard hiện có." : "Pipeline đã hoàn thành thành công.")}
+              {pipeline.state === "success" && (pipeline.dashboardReady === false ? "Gold đã có; dashboard KPI chưa được xác minh." : pipeline.outcome === "NO_CHANGE" ? "Nguồn không có dữ liệu mới; giữ nguyên Gold và dashboard hiện có." : "Pipeline đã hoàn thành thành công.")}
               {pipeline.state === "failed" && (pipeline.error || "Pipeline thực thi thất bại.")}
               {pipeline.runId && <span className="mt-1 block break-all font-mono text-xs opacity-75">Run ID: {pipeline.runId}</span>}
             </div>
@@ -662,11 +668,12 @@ export default function ApiConnection() {
               })}
             </div>
             <div className="mt-6 border-b border-slate-200"><div className="flex gap-5 overflow-x-auto">{[{ id: "history", label: "Lịch sử cập nhật", icon: History }, { id: "report", label: "Báo cáo liên quan", icon: Table2 }].map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setActiveTab(id)} className={`flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold ${activeTab === id ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"}`}><Icon size={16} />{label}</button>)}</div></div>
-            {activeTab === "history" ? <div className="mt-4 grid min-h-28 place-items-center rounded-xl border border-dashed border-slate-200 text-center"><div><Clock3 size={22} className="mx-auto text-slate-400" /><p className="mt-2 text-sm font-semibold text-slate-600">Chưa có thông tin lịch sử cập nhật</p></div></div> : <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">Dashboard – {selectedSource.name}</p><p className="mt-1 text-xs text-slate-500">Báo cáo mở theo phân quyền tài khoản của bạn.</p></div><a href={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/`} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-blue-700">Mở báo cáo</a></div>}
+            {activeTab === "history" ? <div className="mt-4 grid min-h-28 place-items-center rounded-xl border border-dashed border-slate-200 text-center"><div><Clock3 size={22} className="mx-auto text-slate-400" /><p className="mt-2 text-sm font-semibold text-slate-600">Chưa có thông tin lịch sử cập nhật</p></div></div> : <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">Dashboard – {selectedSource.name}</p><p className="mt-1 text-xs text-slate-500">Báo cáo mở theo phân quyền tài khoản của bạn.</p></div>{canShowDashboard ? <a href={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/`} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-blue-700">Mở báo cáo</a> : <span className="text-sm text-amber-700">Dashboard chưa được xác minh cho lần chạy này.</span>}</div>}
           </div>
         </SectionCard>}
 
-        {selectedSource?.dashboardSlug && <SectionCard className="mt-5">
+        {selectedSource?.datasetId === "kpi.cusc" && !kpiDashboardReady && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm">Dashboard KPI chưa sẵn sàng. Hãy đồng bộ API và chờ bước tạo dashboard hoàn tất.</p>}
+        {selectedSource?.dashboardSlug && (selectedSource.datasetId !== "kpi.cusc" || kpiDashboardReady) && <SectionCard className="mt-5">
           <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div><h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">Dashboard: {selectedSource.name}</h2><p className="mt-1 text-xs text-slate-500">Báo cáo phân tích tương ứng với nguồn API đã chọn</p></div>
             <a href={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/`} target="_blank" rel="noreferrer" className="w-fit rounded-lg bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-700 transition hover:-translate-y-0.5 hover:bg-blue-100">Mở toàn màn hình</a>

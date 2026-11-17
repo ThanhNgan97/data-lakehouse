@@ -1,0 +1,182 @@
+version: 2
+models:
+  - name: kpi_tong_hop_don_vi
+    description: "Đọc ref int_kpi_summary_metrics, thêm target, tier, trạng thái và khuyến nghị. Alias mặc định cùng tên model; kpi_aliases truyền tên candidate. Hiện chỉ được kiểm chứng sandbox."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "marts"
+        grain: ["quy_danh_gia", "nhom_don_vi"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: quy_danh_gia
+        description: "Nhãn quý Qn/YYYY."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: tong_chi_tieu_danh_gia
+        description: "COUNT sau lọc trạng thái khác CHƯA ĐẾN KỲ ĐÁNH GIÁ; trạng thái NULL cũng bị loại."
+      - name: total_records
+        description: "Cùng COUNT với tong_chi_tieu_danh_gia, không phải tổng mọi dòng Silver."
+      - name: so_chi_tieu_dat
+        description: "COUNT_IF trạng thái ĐẠT."
+      - name: so_chi_tieu_khong_dat
+        description: "COUNT_IF trạng thái KHÔNG ĐẠT."
+      - name: sum_muc_dat_numeric
+        description: "ROUND SUM(COALESCE numeric,0),2; giữ công thức cũ dù có thể gộp các thang đo khác nhau."
+      - name: avg_muc_dat_numeric
+        description: "ROUND AVG(COALESCE numeric,0),2; thay NULL bằng 0 trước AVG, không bỏ qua NULL."
+      - name: ty_le_hoan_thanh_phan_tram
+        description: "ROUND số ĐẠT / tổng được đánh giá × 100,2."
+      - name: thoi_gian_dong_goi_gold
+        description: "Thời điểm tạo kết quả model; timestamp(6) with time zone."
+      - name: thoi_gian_cap_nhat
+        description: "Thời điểm tạo Gold trong lượt hiện tại, không phải timestamp nguồn."
+      - name: _gold_generated_at
+        description: "Thời điểm tạo Gold trong lượt hiện tại."
+      - name: target_value
+        description: "Hằng số double 100."
+      - name: target_achievement_pct
+        description: "Bằng ty_le_hoan_thanh_phan_tram."
+      - name: target_variance_amount
+        description: "ROUND tỷ lệ hoàn thành - 100,2; điểm phần trăm."
+      - name: performance_tier
+        description: "TIER_A nếu rank<=0.2 HOẶC tỷ lệ>=90; tiếp theo TIER_B nếu rank<=0.5 HOẶC tỷ lệ>=75; còn lại TIER_C."
+      - name: health_status
+        description: "HEALTHY nếu tỷ lệ>=85; AT_RISK nếu>=60; còn lại CRITICAL."
+      - name: action_priority
+        description: "CRITICAL→HIGH, AT_RISK→MEDIUM, còn lại LOW."
+      - name: risk_score
+        description: "ROUND theo trạng thái: CRITICAL 0.70+0.30*rank; AT_RISK 0.40+0.25*rank; còn lại 0.05+0.15*rank. Điểm quy tắc, không phải xác suất ML."
+      - name: alert_flag
+        description: "TRUE khi health_status khác HEALTHY."
+      - name: aging_days
+        description: "Hằng số integer 0; chưa đo tuổi dữ liệu."
+      - name: recommended_action
+        description: "Thông điệp hành động cố định theo health_status, không sinh bằng ML."
+  - name: kpi_chi_tiet_dashboard
+    description: "Đọc ref stg_kpi, giữ chi tiết kể cả chưa đến kỳ, thêm tên phòng ban và thời điểm Gold; không tính lại trạng thái. Alias mặc định cùng tên model."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "marts"
+        grain: ["ma_chi_tieu", "quy_danh_gia"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Mã chỉ tiêu kỹ thuật; fixture tách PM-MT11 thành hai mã con có mã gốc để truy vết."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: quy_danh_gia
+        description: "Nhãn quý Qn/YYYY."
+      - name: noi_dung_muc_tieu
+        description: "Mô tả chỉ tiêu nguồn."
+      - name: dinh_ky_thu_thap
+        description: "Chu kỳ nguồn (Quý, 6 tháng, Năm); không tự suy luận trạng thái từ chu kỳ."
+      - name: muc_dang_ky
+        description: "Mức đăng ký dạng chuỗi nguồn."
+      - name: muc_dat
+        description: "Mức đạt dạng chuỗi nguồn; có thể chứa trạng thái phi số."
+      - name: muc_dat_numeric
+        description: "Giá trị số Silver; văn bản phi số có NULL."
+      - name: ket_qua_he_thong
+        description: "ĐẠT/KHÔNG ĐẠT/CHƯA ĐẾN KỲ ĐÁNH GIÁ từ nguồn; không tính lại bằng so sánh lớn hơn."
+      - name: nguyen_nhan
+        description: "Nguyên nhân nguồn; ô trống có thể NULL."
+      - name: hanh_dong_khac_phuc
+        description: "Kế hoạch khắc phục từ nguồn."
+      - name: file_nguon
+        description: "Tên file nguồn."
+      - name: minh_chung_type
+        description: "Loại minh chứng."
+      - name: minh_chung_path
+        description: "Định danh minh chứng; fixture dùng source-sha256 và trang, không phải URL truy cập."
+      - name: ten_phong_ban
+        description: "Macro kpi_department_name ánh xạ mã đơn vị; mã không có trong mapping cho NULL."
+      - name: thoi_gian_dong_goi_gold
+        description: "Thời điểm tạo kết quả model; timestamp(6) with time zone."
+  - name: kpi_so_sanh_ky
+    description: "Đọc ref stg_kpi, lấy kỳ có sẵn trước theo mã chỉ tiêu và tính tăng trưởng tương đối. Mã chỉ tiêu phải phân biệt được đơn vị. Fixture một quý chỉ kiểm chứng nhánh tăng trưởng NULL."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "marts"
+        grain: ["ma_chi_tieu", "quy_danh_gia"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Mã chỉ tiêu kỹ thuật; fixture tách PM-MT11 thành hai mã con có mã gốc để truy vết."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: quy_danh_gia
+        description: "Nhãn quý Qn/YYYY."
+      - name: muc_dat_numeric
+        description: "Giá trị số Silver; văn bản phi số có NULL."
+      - name: ten_phong_ban
+        description: "Macro kpi_department_name ánh xạ mã đơn vị; mã không có trong mapping cho NULL."
+      - name: quy_danh_gia_ky_truoc
+        description: "LAG quý theo mã chỉ tiêu, sắp khóa quý NULLS FIRST; lấy kỳ có sẵn, không điền quý thiếu."
+      - name: muc_dat_numeric_ky_truoc
+        description: "LAG mức đạt; không bỏ qua dòng có NULL."
+      - name: tang_truong_phan_tram
+        description: "ROUND (hiện tại-trước)/trước*100,2. Mẫu số NULL/0 hoặc hiện tại NULL cho NULL; số tăng không mặc nhiên tốt hơn."
+      - name: thoi_gian_dong_goi_gold
+        description: "Thời điểm tạo kết quả model; timestamp(6) with time zone."
+  - name: dm_chi_tieu
+    description: "Đọc ref stg_kpi, gom danh mục qua các kỳ. MIN mô tả chỉ được chấp nhận khi test grain không phát hiện nhiều mô tả non-null khác nhau; không tự chọn mô tả mới nhất."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "marts"
+        grain: ["ma_chi_tieu", "nhom_don_vi"]
+        domain_sql_tests: ["kpi_business_rules", "kpi_grain", "kpi_output_schema", "kpi_reconciliation"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Mã chỉ tiêu kỹ thuật; fixture tách PM-MT11 thành hai mã con có mã gốc để truy vết."
+      - name: nhom_don_vi
+        description: "Mã đơn vị của chỉ tiêu."
+      - name: noi_dung_muc_tieu
+        description: "Mô tả chỉ tiêu nguồn."
+      - name: ten_phong_ban
+        description: "Macro kpi_department_name ánh xạ mã đơn vị; mã không có trong mapping cho NULL."
+      - name: ky_dau_tien_xuat_hien
+        description: "Nhãn quý của MIN ROW(khóa sắp xếp,nhãn quý)."
+      - name: ky_gan_nhat_cap_nhat
+        description: "Nhãn quý của MAX ROW(khóa sắp xếp,nhãn quý); không phải lần sửa file gần nhất."
+      - name: nguon_bang_chi_tiet
+        description: "Chuỗi tên Gold chính thức lakehouse.gold.kpi_chi_tiet_dashboard; không tự thực hiện JOIN."
+      - name: nguon_bang_tong_hop
+        description: "Chuỗi tên Gold chính thức lakehouse.gold.kpi_tong_hop_don_vi."
+      - name: nguon_bang_so_sanh_ky
+        description: "Chuỗi tên Gold chính thức lakehouse.gold.kpi_so_sanh_ky."
+      - name: cot_khoa_join
+        description: "Chuỗi ma_chi_tieu để tra cứu; JOIN lịch sử vẫn cần grain/quý phù hợp."
+      - name: thoi_gian_dong_goi_gold
+        description: "Thời điểm tạo kết quả model; timestamp(6) with time zone."
+
+  - name: kpi_du_doan_tuong_lai
+    description: "Chronological WMA over valid growth periods; no cap or accuracy claim."
+    config:
+      meta:
+        data_mart: "kpi.cusc"
+        layer: "marts"
+        grain: ["ma_chi_tieu"]
+        domain_sql_tests: ["kpi_forecast_rules", "kpi_forecast_schema"]
+    columns:
+      - name: ma_chi_tieu
+        description: "Indicator identifier."
+      - name: nhom_don_vi
+        description: "Latest unit."
+      - name: ten_phong_ban
+        description: "Latest department name."
+      - name: quy_hien_tai
+        description: "Latest chronological quarter."
+      - name: muc_dat_hien_tai
+        description: "Latest value; NULL remains NULL."
+      - name: quy_du_doan
+        description: "Following calendar quarter."
+      - name: muc_dat_du_doan
+        description: "Current value times (1+WMA/100), rounded to 2 decimals; uncapped."
+      - name: avg_growth_pct
+        description: "Weighted mean of non-null growth, weights 1..N; defaults to 0."
+      - name: thoi_gian_du_doan
+        description: "Generation timestamp, not a source timestamp."

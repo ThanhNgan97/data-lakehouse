@@ -32,8 +32,25 @@ BASELINE_HASHES = {
 SERVICES = {"sb-nessie", "sb-trino", "sb-worker", "sb-mock", "sb-runner", "sb-postgres"}
 POSTGRES_IMAGE = "timescale/timescaledb@sha256:6343bdc87ca132c6b53acb26113a6bad1821d188fa39975a745f32ddd9757634"
 IMAGES = ["ghcr.io/projectnessie/nessie:0.104.5", "trinodb/trino:435",
-          "lakehouse-dbt-runtime:core1.9.8-trino1.9.3", "custom-airflow:2.9.2",
-          "newdirection-ctu-ioc-mock-api"]
+          "lakehouse-dbt-runtime:core1.9.8-trino1.9.3", "custom-airflow:2.9.2"]
+DEFAULT_MOCK_IMAGE = "lakehouse-ctu-ioc-mock-api:latest"
+LEGACY_MOCK_IMAGE = "newdirection-ctu-ioc-mock-api"
+
+
+def mock_image(plan):
+    # Old plans retain their original image for ownership-scoped cleanup.
+    image = plan.get("mock_image", LEGACY_MOCK_IMAGE)
+    pattern = (r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]+)?"
+               r"(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*"
+               r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?"
+               r"(?:@sha256:[0-9a-f]{64})?")
+    if not isinstance(image, str) or not re.fullmatch(pattern, image):
+        raise ValueError("Invalid Mock API image reference")
+    return image
+
+
+def images_for(plan):
+    return IMAGES + [mock_image(plan)] + ([POSTGRES_IMAGE] if plan.get("suite") == "files" else [])
 
 
 def services_for(plan):
@@ -62,6 +79,7 @@ def validate_plan(plan, folder):
         raise ValueError("Sandbox ownership/identity mismatch")
     if plan.get("suite", "api") not in ("api", "files"):
         raise ValueError("Unknown sandbox suite")
+    mock_image(plan)
     if not re.fullmatch("[A-Za-z0-9_.-]+", plan.get("storage_network", "")):
         raise ValueError("Invalid existing storage network")
     from urllib.parse import urlsplit
@@ -72,7 +90,8 @@ def validate_plan(plan, folder):
             raise ValueError("Invalid infrastructure endpoint")
         if url.hostname in ("localhost", "127.0.0.1", "sb-nessie", "sb-trino"):
             raise ValueError("Existing infrastructure must use explicit container-reachable names")
-    if set(plan.get("fixture_rows", {})) != set(BASELINE_HASHES):
+    expected_fixtures = set(BASELINE_HASHES) | ({"kpi_cusc"} if plan.get("api_kpi") else set())
+    if set(plan.get("fixture_rows", {})) != expected_fixtures:
         raise ValueError("Missing dataset fixture")
     if any(type(n) is not int or not 1 <= n <= 100 for n in plan["fixture_rows"].values()):
         raise ValueError("Sandbox fixture exceeds bounded acceptance size")
@@ -83,7 +102,11 @@ def code_fingerprints():
     paths = {ROOT / "docker-compose.universal-api-sandbox.yml",
              ROOT / "scripts/verify_universal_api_sandbox.py",
              ROOT / "lakehouse/dags/universal_lakehouse_pipeline.py",
-             ROOT / "lakehouse/trino/config.properties"}
+             ROOT / "lakehouse/trino/config.properties",
+             ROOT / "lakehouse/spark/tests/kpi_forecast_reference.py",
+             ROOT / "ctu_ioc_mock_api/app/main.py", ROOT / "ctu_ioc_mock_api/app/data/kpi_cusc.json",
+             ROOT / "tests/fixtures/kpi/cusc_wma_forecast_synthetic.json",
+             ROOT / "scripts/verify_kpi_dbt_sandbox.py"}
     paths.update((ROOT / "lakehouse/spark").glob("*.py"))
     paths.update((ROOT / "lakehouse/spark/java").glob("*.java"))
     paths.update((ROOT / "lakehouse/spark/contracts").glob("*.json"))
@@ -104,6 +127,7 @@ def command(argv, env=None, timeout=60, log=None):
 
 
 def prepare(args):
+    selected_mock = mock_image({"mock_image": args.mock_image})
     if command(["git", "branch", "--show-current"]).strip() != "feature/universal-api-dbt":
         raise RuntimeError("Prepare from feature/universal-api-dbt only")
     tag = uuid4().hex[:10]
@@ -113,7 +137,7 @@ def prepare(args):
     for name in ("fixtures", "baseline", "catalog", "jobs", "airflow", "empty-dags"):
         (folder / name).mkdir()
     plan = {"version": 1, "tag": tag, "project": project, "bucket": bucket,
-            "suite": args.suite,
+            "suite": args.suite, "mock_image": selected_mock,
             "storage_network": args.network, "s3_endpoint": args.s3_endpoint,
             "production_nessie_url": args.production_nessie_url,
             "production_bucket": args.production_bucket, "fixture_rows": {},
@@ -136,6 +160,17 @@ def prepare(args):
         if hashlib.sha256(source).hexdigest() != expected_hash:
             raise RuntimeError("Pinned independent baseline fingerprint mismatch")
         (folder / "baseline" / ("spark_" + name + "_to_gold.py")).write_bytes(source)
+    if args.suite == "api":
+        plan["api_kpi"] = True
+        raw = (ROOT / "ctu_ioc_mock_api/app/data/kpi_cusc.json").read_bytes()
+        plan["fixture_rows"]["kpi_cusc"] = len(json.loads(raw)["data"])
+        (folder / "fixtures/kpi_cusc.json").write_bytes(raw)
+        shutil.copyfile(ROOT / "tests/fixtures/kpi/cusc_wma_forecast_synthetic.json", folder / "fixtures/kpi-golden.json")
+        shutil.copyfile(ROOT / "scripts/verify_kpi_dbt_sandbox.py", folder / "baseline/kpi-reference.py")
+        override = {"services":{"sb-mock":{"volumes":[
+            (folder / "fixtures/kpi_cusc.json").as_posix()+":/app/app/data/kpi_cusc.json:ro"]}}}
+        write_json(folder / "compose.api-kpi.json", override)
+        plan["api_kpi_override_sha256"] = sha(folder / "compose.api-kpi.json")
     validate_plan(plan, folder)
     options = {
         "connector.name": "iceberg", "iceberg.catalog.type": "nessie",
@@ -158,6 +193,11 @@ def prepare(args):
         source.mkdir()
         for p in (ROOT / "lakehouse/spark").glob("*.py"):
             shutil.copyfile(p, source / p.name)
+        # The chronological oracle is an executable dependency of the file
+        # suite, fingerprinted alongside the Spark sources (not all tests).
+        (source / "tests").mkdir()
+        shutil.copyfile(ROOT / "lakehouse/spark/tests/kpi_forecast_reference.py",
+                        source / "tests/kpi_forecast_reference.py")
         for subdir in ("java", "contracts"):
             (source / subdir).mkdir()
             for p in (ROOT / "lakehouse/spark" / subdir).iterdir():
@@ -181,7 +221,9 @@ def prepare(args):
     plan["prepared_files_sha256"] = {p.relative_to(folder).as_posix(): sha(p)
         for directory in ("fixtures", "baseline", "catalog") for p in (folder / directory).iterdir()}
     write_json(folder / "plan.json", plan)
+    load_plan(folder / "plan.json")  # Validate the complete snapshot before reporting readiness.
     print("UNIVERSAL_SANDBOX_PLAN=" + str(folder / "plan.json"))
+    print("SANDBOX_MOCK_IMAGE=" + selected_mock)
     print("PREPARED_ONLY=True; no Docker, bucket or pipeline changes")
 
 
@@ -195,6 +237,9 @@ def load_plan(path, check_code=True):
         raise RuntimeError("Source changed since preparation; prepare a fresh plan")
     if any(sha(path.parent / name) != digest for name, digest in plan["prepared_files_sha256"].items()):
         raise RuntimeError("Prepared fixture/config/baseline changed")
+    if plan.get("api_kpi"):
+        if sha(path.parent / "compose.api-kpi.json") != plan["api_kpi_override_sha256"]:
+            raise RuntimeError("Prepared API KPI override changed")
     if plan.get("suite") == "files":
         if sha(path.parent / "compose.files.json") != plan["prepared_override_sha256"]:
             raise RuntimeError("Prepared C2 override changed")
@@ -221,7 +266,7 @@ def environment(plan, folder):
         SANDBOX_STORAGE_NETWORK=plan["storage_network"], SANDBOX_S3_ENDPOINT=plan["s3_endpoint"],
         SANDBOX_MOCK_KEY=plan["mock_key"], SANDBOX_PRODUCTION_NESSIE_URL=plan["production_nessie_url"],
         SANDBOX_PRODUCTION_BUCKET=plan["production_bucket"],
-        SANDBOX_MOCK_IMAGE=IMAGES[-1], S3_REGION="us-east-1")
+        SANDBOX_MOCK_IMAGE=mock_image(plan), S3_REGION="us-east-1")
     env["SANDBOX_PG_PASSWORD"] = plan.get("pg_key", plan["mock_key"])
     return env
 
@@ -232,6 +277,9 @@ def compose(plan):
     if plan.get("suite") == "files":
         folder = ROOT / ".runtime/universal-api/sandbox" / plan["tag"]
         cmd += ["-f", str(folder / "compose.files.json"), "--profile", "file-regression"]
+    if plan.get("api_kpi"):
+        folder = ROOT / ".runtime/universal-api/sandbox" / plan["tag"]
+        cmd += ["-f", str(folder / "compose.api-kpi.json")]
     return cmd
 
 
@@ -255,8 +303,14 @@ def host_preflight(plan, folder, env, allow_existing=False):
     if any(p.startswith("lakehouse_universal_sandbox_") and p != plan["project"] for p in projects):
         raise RuntimeError("Another Universal sandbox exists; prevent shared storage-network DNS collisions")
     command(["docker", "network", "inspect", plan["storage_network"]])
-    needed = IMAGES + ([POSTGRES_IMAGE] if plan.get("suite") == "files" else [])
-    images = {name: json.loads(command(["docker", "image", "inspect", name]))[0]["Id"] for name in needed}
+    if env.get("SANDBOX_MOCK_IMAGE") != mock_image(plan):
+        raise RuntimeError("Compose Mock API image differs from the saved plan")
+    images = {}
+    for name in images_for(plan):
+        try:
+            images[name] = json.loads(command(["docker", "image", "inspect", name]))[0]["Id"]
+        except RuntimeError:
+            raise RuntimeError("Required sandbox image is not available locally: " + name) from None
     command(compose(plan) + ["config", "--quiet"], env=env)
     return images
 
@@ -308,7 +362,8 @@ def run_host(args):
     env = environment(plan, folder)
     if args.check:
         images = host_preflight(plan, folder, env)
-        write_json(folder / "preflight.json", {"status": "passed", "read_only": True, "images": images})
+        write_json(folder / "preflight.json", {"status": "passed", "read_only": True,
+                                               "mock_image": mock_image(plan), "images": images})
         print("SANDBOX_CONFIG_CHECK=PASS (no services started)")
         return
     if args.cleanup:
@@ -429,8 +484,9 @@ def checkpoint_hashes(bucket):
     from botocore.exceptions import ClientError
     result = {}
     client = storage()
-    for name in BASELINE_HASHES:
-        key = "metadata/api_ingestion_checkpoints/education." + name + ".json"
+    for name in (*BASELINE_HASHES, "kpi_cusc"):
+        dataset = "kpi.cusc" if name == "kpi_cusc" else "education."+name
+        key = "metadata/api_ingestion_checkpoints/" + dataset + ".json"
         try:
             raw = client.get_object(Bucket=bucket, Key=key)["Body"].read()
             digest = hashlib.sha256(raw).hexdigest()
@@ -504,6 +560,15 @@ def initialize(plan):
                 or len(payload["data"]) != plan["fixture_rows"][name]
                 or payload["pagination"]["has_more"]):
             raise RuntimeError("Mock fixture/runtime contract mismatch")
+    if plan.get("api_kpi"):
+        response = requests.get("http://sb-mock:8000/api/v1/kpi/cusc", params={"limit":500},
+            headers={"Authorization":"Bearer "+plan["mock_key"]}, timeout=15)
+        response.raise_for_status()
+        payload = response.json()
+        expected_records = json.loads(Path("/sandbox/fixtures/kpi_cusc.json").read_text())["data"]
+        if (payload.get("dataset") != "kpi.cusc" or payload.get("schema_version") != "1.0-demo"
+                or payload["pagination"]["has_more"] or sorted(payload["data"], key=lambda r:r["record_id"]) != sorted(expected_records, key=lambda r:r["record_id"])):
+            raise RuntimeError("KPI Mock image/fixture mismatch; build the reviewed Mock image first")
     from spark_bronze_to_silver import get_spark_session
     spark = get_spark_session()
     try:
@@ -604,6 +669,47 @@ def parity(plan, name):
         spark.stop()
 
 
+
+def kpi_api_parity(plan):
+    import sys
+    sys.path.insert(0, "/opt/airflow/spark/tests")
+    from kpi_forecast_reference import forecast
+    from spark_bronze_to_silver import get_spark_session
+    spec = importlib.util.spec_from_file_location("api_kpi_golden_reference", "/sandbox/baseline/kpi-reference.py")
+    oracle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(oracle)
+    fixture = oracle.read_fixture(Path("/sandbox/fixtures/kpi-golden.json"))
+    api_rows = json.loads(Path("/sandbox/fixtures/kpi_cusc.json").read_text())["data"]
+    spark = get_spark_session()
+    try:
+        source = [r.asDict() for r in spark.table("lakehouse.silver.kpi_cusc_master").limit(101).collect()]
+        if len(source) != len(api_rows) or {r["ma_ban_ghi"] for r in source} != {r["record_id"] for r in api_rows}:
+            raise RuntimeError("KPI API Silver identity/count mismatch")
+        fields = [k for k in api_rows[0] if k not in ("record_id", "updated_at", "is_deleted")]
+        oracle.assert_records(source, [{k:r[k] for k in fields} for r in api_rows], ("ma_chi_tieu","quy_danh_gia"), "API Silver")
+        if any(r["_dataset"] != "kpi.cusc" or r["da_xoa"] is not False or not r["_batch_id"] for r in source):
+            raise RuntimeError("API KPI Silver lineage/delete mismatch")
+        expected = oracle.expected_fixture_tables(fixture)
+        expected["kpi_chi_tiet_dashboard"] = [{k:r[k] for k in fields} for r in api_rows]
+        # Detail intentionally omits registration numeric and source control fields.
+        for row in expected["kpi_chi_tiet_dashboard"]:
+            row.pop("muc_dang_ky_numeric",None)
+        expected["kpi_du_doan_tuong_lai"] = forecast(api_rows)
+        result = {}
+        for name, golden in expected.items():
+            actual = [r.asDict() for r in spark.table("lakehouse.gold."+name).limit(101).collect()]
+            if len(actual) != len(golden):raise RuntimeError("API KPI output count mismatch: "+name)
+            keys = ("quy_danh_gia","nhom_don_vi") if name == "kpi_tong_hop_don_vi" else (
+                ("ma_chi_tieu","quy_danh_gia") if name in ("kpi_chi_tiet_dashboard","kpi_so_sanh_ky") else ("ma_chi_tieu",))
+            oracle.assert_records(actual,golden,keys,name)
+            for row in actual:
+                if any(value is None for column,value in row.items() if column.startswith("thoi_gian_") or column == "_gold_generated_at"):
+                    raise RuntimeError("Missing generated KPI timestamp")
+            result[name] = {"status":"PASS","rows":len(actual),"reference":"independent persisted golden/chronological WMA"}
+        return result
+    finally:
+        spark.stop()
+
 def run_workload(plan):
     import pendulum
     import requests
@@ -625,10 +731,10 @@ def run_workload(plan):
     for no_change in (False, True):
         before_hash, before_jobs = head("main"), sorted(p.name for p in Path("/sandbox/jobs").iterdir())
         before_checkpoints = checkpoint_hashes(plan["bucket"])
-        for name in BASELINE_HASHES:
-            config = get_dataset_config("education." + name)
+        for name in (*BASELINE_HASHES, *(("kpi_cusc",) if plan.get("api_kpi") else ())):
+            config = get_dataset_config("kpi.cusc" if name == "kpi_cusc" else "education." + name)
             conf = {"input_type": "registered_api", "dataset_id": config.dataset,
-                    "source_api_url": "http://sb-mock:8000/api/v1/education/" + name.replace("_", "-"),
+                    "source_api_url": "http://sb-mock:8000" + config.source_api_path,
                     "source_api_key": plan["mock_key"]}
             run = module.dag.test(execution_date=pendulum.now("UTC"), run_conf=conf)
             with create_session() as session:
@@ -642,14 +748,14 @@ def run_workload(plan):
             required = shared + ["api_flow.api_preflight",
                 "api_flow.ingest_bronze", "api_flow.check_ingestion_result", "api_flow.complete"]
             if not no_change:
-                required += ["api_flow." + c.replace("-", "_") for c in module.API_COMMANDS[2:]]
+                required += ["api_flow." + module.api_task_id(c) for c in module.API_COMMANDS[2:]]
             else:
                 required.append("api_flow.no_change")
-                if any(states.get("api_flow." + c.replace("-", "_")) != "skipped" for c in module.API_COMMANDS[2:]):
+                if any(states.get("api_flow." + module.api_task_id(c)) != "skipped" for c in module.API_COMMANDS[2:]):
                     raise RuntimeError("NO_CHANGE executed transformation/publication")
             if any(states.get(task) != "success" for task in required):
                 raise RuntimeError("Required sandbox DAG task did not succeed")
-            if (not isinstance(dashboard, dict) or dashboard.get('dashboard_action') != 'USE_EXISTING'
+            if (not isinstance(dashboard, dict) or dashboard.get('dashboard_action') != ('NOT_CONFIGURED' if name == 'kpi_cusc' else 'USE_EXISTING')
                     or dashboard.get('imported') is not False or dashboard.get('dataset_id') != config.dataset
                     or dashboard.get('status') != ('NO_CHANGE' if no_change else 'UPDATED')):
                 raise RuntimeError('Shared API dashboard result mismatch')
@@ -660,14 +766,14 @@ def run_workload(plan):
                     "tasks": states, "dashboard": dashboard}
             if not no_change:
                 scoped = module.UNIVERSAL_DAG_ID + "::" + run.run_id
-                state = load(config, scoped)
+                state = load(config, scoped, kpi_mode="api_sandbox") if name == "kpi_cusc" else load(config, scoped)
                 receipt = worker_result(state)
-                expected_tests = 13 if name == "learning_outcomes" else 15
+                expected_tests = 6 if name == "kpi_cusc" else 13 if name == "learning_outcomes" else 15
                 if state["phase"] != "published" or receipt["result_summary"]["tests"] != expected_tests:
                     raise RuntimeError("Gold output/test contract incomplete")
                 case.update(job=identity(config.dataset, scoped)[0], result_summary=receipt["result_summary"],
                             artifact_sha256=receipt["artifact_sha256"])
-                report["parity"][name] = parity(plan, name)
+                report["parity"][name] = kpi_api_parity(plan) if name == "kpi_cusc" else parity(plan, name)
             report["cases"].append(case)
             write_json("/sandbox/acceptance.json", report)
         if no_change and (head("main") != before_hash
@@ -830,7 +936,7 @@ def run_file_workload(plan):
         required = ['ai_semantic_profiler', 'branch_router',
                     'join_and_smoke_test', 'auto_provision_superset', case['branch']]
         if case['name'] == 'kpi':
-            required += ['kpi_flow.' + n for n in ('bronze_to_silver', 'silver_to_gold', 'predictive_analysis')]
+            required += ['kpi_flow.' + n for n in ('bronze_to_silver', 'dbt_prepare_gold', 'dbt_process_gold', 'dbt_validate_gold', 'dbt_publish_gold')]
         if run.state != 'success' or selected != case['branch'] or any(states.get(t) != 'success' for t in required):
             raise RuntimeError('Required file DAG branch/task did not succeed: ' + case['name'])
         active_prefix = case['branch'].split('.')[0] + '.'
@@ -841,6 +947,16 @@ def run_file_workload(plan):
         decision = RoutingDecision(**json.loads(Path(decision_path).read_text(encoding='utf-8')))
         entry = {'name': case['name'], 'run_id': run.run_id, 'tasks': states, 'parity': {},
                  'fixtures': [{'key': k, 'sha256': sha(p)} for k, p in case['objects']]}
+        jobs_after = sorted(p.name for p in Path('/sandbox/jobs').iterdir())
+        new_jobs = set(jobs_after) - set(jobs)
+        if case['name'] == 'kpi':
+            from dbt_gold_contract import identity
+            expected_job = identity('kpi.cusc', module.UNIVERSAL_DAG_ID + '::' + run.run_id)[0]
+            if new_jobs != {expected_job}:
+                raise RuntimeError('KPI must submit exactly its own dbt job')
+        elif new_jobs:
+            raise RuntimeError('Non-KPI file branch submitted a dbt job')
+        jobs = jobs_after
         spark = get_spark_session()
         try:
             silver = spark.table(decision.target_silver_table)
@@ -886,10 +1002,25 @@ def run_file_workload(plan):
                                for r in actual['kpi_tong_hop_don_vi'].collect()}
                     if summary != {'Q1/2026': (2, 130., 1, 50.), 'Q2/2026': (2, 175., 2, 100.)}:
                         raise RuntimeError('KPI hand-calculated count/sum mismatch')
+                    # Materialize the bounded source before baseline branch changes.
+                    import sys
+                    sys.path.insert(0, '/opt/airflow/spark/tests')
+                    from kpi_forecast_reference import forecast
+                    forecast_expected = forecast([r.asDict() for r in silver.collect()])
+                    forecast_actual = {r['ma_chi_tieu']: r.asDict() for r in actual['kpi_du_doan_tuong_lai'].collect()}
+                    if set(forecast_actual) != {r['ma_chi_tieu'] for r in forecast_expected}:
+                        raise RuntimeError('Forecast key mismatch')
+                    import math
+                    for row in forecast_expected:
+                        for column, value in row.items():
+                            observed = forecast_actual[row['ma_chi_tieu']][column]
+                            if not (math.isclose(observed, value, abs_tol=1e-9, rel_tol=1e-12)
+                                    if isinstance(value, (int, float)) and observed is not None else observed == value):
+                                raise RuntimeError('Chronological forecast mismatch: ' + column)
+                    entry['parity']['kpi_du_doan_tuong_lai'] = {'status': 'PASS', 'rows': len(forecast_expected),
+                        'reference': 'chronological Decimal WMA; legacy string order intentionally excluded'}
                     if not reference('spark_silver_to_gold.py').run_silver_to_gold(spark):
                         raise RuntimeError('Baseline KPI reference failed')
-                    if not reference('spark_predictive_analysis.py').run_predictive_analysis(spark):
-                        raise RuntimeError('Baseline predictive reference failed')
                 elif case['name'] == 'generic':
                     frame = next(iter(actual.values()))
                     if sum(float(r['sum_amount']) for r in frame.collect()) != 100.:
@@ -910,6 +1041,8 @@ def run_file_workload(plan):
                     reference('spark_relational_context_processor.py').process_relational_context(
                         spark, manifest, decision, decision_path, 'reference_' + plan['tag'])
                 for table, keys in tables.items():
+                    if case['name'] == 'kpi' and table == 'kpi_du_doan_tuong_lai':
+                        continue
                     # Bounded full-row comparison avoids inventing a key for generated Generic aggregates.
                     frame = actual[table]
                     if keys is None:
@@ -921,7 +1054,7 @@ def run_file_workload(plan):
         report['cases'].append(entry)
         write_json('/sandbox/acceptance.json', report)
     if sorted(p.name for p in Path('/sandbox/jobs').iterdir()) != jobs:
-        raise RuntimeError('File regression unexpectedly submitted a dbt worker job')
+        raise RuntimeError('Unexpected late dbt worker job')
     report.update(status='passed', no_api_jobs=True, full_phase_c='PENDING_USER_REVIEW_AND_CLEANUP')
     write_json('/sandbox/acceptance.json', report)
 
@@ -945,6 +1078,8 @@ def main():
     mode.add_argument("--inside", choices=("init", "workload", "audit"), help=argparse.SUPPRESS)
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--suite", choices=("api", "files"), default="api", help="Choose when preparing; a saved plan fixes the suite")
+    parser.add_argument("--mock-image", default=DEFAULT_MOCK_IMAGE,
+                        help="Existing local Mock API image when preparing; saved in the plan (no build/pull)")
     parser.add_argument("--network", default="lakehouse-network")
     parser.add_argument("--s3-endpoint", default="http://demo-ozone-s3g:9878")
     parser.add_argument("--production-nessie-url", default="http://demo-nessie:19120/api/v1")

@@ -201,10 +201,21 @@ def _latest_committed_batch_id(
 
     return state.last_batch_id
 
+
+def require_kpi_api_scope(config):
+    if config.dataset == "kpi.cusc":
+        from kpi_api_scope import require_api_scope
+        scope = require_api_scope()
+        if scope.get("mode") == "api_main":
+            from kpi_api_scope import inspect_api_silver
+            inspect_api_silver()
+        return scope
+
 def command_api_preflight(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
+    require_kpi_api_scope(config)
     url = source_api_url(config)
 
     result = fetch_incremental_payload(
@@ -252,6 +263,7 @@ def command_ingest_bronze(
     config: ApiDatasetConfig,
     run_id: str,
 ):
+    require_kpi_api_scope(config)
     receipt_store = None
     dag_id = _RECEIPT_DAG_ID.get()
     if dag_id is not None:
@@ -441,6 +453,7 @@ def command_process_silver(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
+    require_kpi_api_scope(config)
     batch_id = _batch_for_run(config, run_id)
     processor = _load_callable(
         str(config.silver_processor)
@@ -478,6 +491,7 @@ def command_validate_silver(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
+    require_kpi_api_scope(config)
     spark = get_spark_session()
     spark.sparkContext.setLogLevel("WARN")
 
@@ -544,24 +558,28 @@ def command_validate_silver(
 
 
 def command_prepare_gold(config: ApiDatasetConfig, run_id: str) -> None:
+    require_kpi_api_scope(config)
     from dbt_gold_runtime import prepare
     state = prepare(config, run_id)
     print(f"GOLD_ENGINE=dbt\nGOLD_REF={state['ref']}\nPREPARE_GOLD_PASS=True")
 
 
 def command_process_gold(config: ApiDatasetConfig, run_id: str) -> None:
+    require_kpi_api_scope(config)
     from dbt_gold_runtime import build
     build(config, run_id)
     print("GOLD_ENGINE=dbt\nPROCESS_GOLD_PASS=True")
 
 
 def command_validate_gold(config: ApiDatasetConfig, run_id: str) -> None:
+    require_kpi_api_scope(config)
     from dbt_gold_runtime import validate
     validate(config, run_id)
     print("GOLD_ENGINE=dbt\nVALIDATE_GOLD_PASS=True")
 
 
 def command_publish_gold(config: ApiDatasetConfig, run_id: str) -> None:
+    require_kpi_api_scope(config)
     from dbt_gold_runtime import publish
     publish(config, run_id)
     print("GOLD_ENGINE=dbt\nPUBLISH_GOLD_PASS=True")
@@ -642,6 +660,7 @@ def command_trino_smoke_test(
     config: ApiDatasetConfig,
     run_id: str,
 ) -> None:
+    require_kpi_api_scope(config)
     from dbt_gold_contract import outputs, require_config
     require_config(config)
     for name in outputs(config.dataset, run_id):

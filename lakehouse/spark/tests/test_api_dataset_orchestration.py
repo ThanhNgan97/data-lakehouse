@@ -10,6 +10,7 @@ from api_dataset_registry import (
     DATASETS,
     LEARNING_OUTCOMES_DATASET,
     TEACHING_PROGRESS_DATASET,
+    KPI_CUSC_DATASET,
     get_dataset_config,
 )
 from api_dataset_orchestration import (
@@ -23,18 +24,19 @@ from api_dataset_orchestration import (
 class ApiDatasetOrchestrationTest(
     unittest.TestCase
 ):
-    def test_both_registered_datasets_are_orchestration_ready(
+    def test_registered_datasets_declare_orchestration(
         self,
     ):
         self.assertEqual(
-            set(DATASETS),
+            {name for name, config in DATASETS.items() if config.orchestration_ready},
             {
                 LEARNING_OUTCOMES_DATASET,
                 TEACHING_PROGRESS_DATASET,
+                KPI_CUSC_DATASET,
             },
         )
 
-        for dataset_id in DATASETS:
+        for dataset_id in (LEARNING_OUTCOMES_DATASET, TEACHING_PROGRESS_DATASET, KPI_CUSC_DATASET):
             config = require_orchestration_config(
                 dataset_id
             )
@@ -50,12 +52,21 @@ class ApiDatasetOrchestrationTest(
                 config.silver_processor,
             )
             self.assertTrue(config.dbt_selector)
-            self.assertNotIn(":", config.dbt_selector)
+            if dataset_id != KPI_CUSC_DATASET:
+                self.assertNotIn(":", config.dbt_selector)
             self.assertTrue(
                 config.gold_table.startswith(
                     "lakehouse.gold."
                 )
             )
+
+    def test_kpi_registration_does_not_bypass_sandbox_preflight(self):
+        config = require_orchestration_config(KPI_CUSC_DATASET)
+        self.assertTrue(config.orchestration_ready)
+        self.assertEqual(config.dbt_selector,"tag:kpi")
+        with patch("kpi_api_scope.require_api_scope",side_effect=RuntimeError("outside sandbox")), patch.object(runner,"fetch_incremental_payload") as fetch:
+            with self.assertRaises(RuntimeError):runner.command_api_preflight(config,"run")
+            fetch.assert_not_called()
 
     def test_learning_route(self):
         config = get_dataset_config(

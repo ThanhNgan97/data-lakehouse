@@ -11,11 +11,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
-from typing import List, Optional
+from typing import List, Optional, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -96,6 +96,36 @@ class TeachingProgressRecord(BaseModel):
     updated_at: datetime
 
 
+class KpiCuscRecord(BaseModel):
+    """Synthetic KPI contract; not a verified production API."""
+    model_config = ConfigDict(extra="forbid")
+    record_id: str = Field(min_length=1)
+    ma_chi_tieu: str = Field(min_length=1)
+    nhom_don_vi: str = Field(min_length=1)
+    quy_danh_gia: str = Field(pattern=r"^Q[1-4]/[0-9]{4}$")
+    noi_dung_muc_tieu: str = Field(min_length=1)
+    dinh_ky_thu_thap: str = Field(min_length=1)
+    muc_dang_ky: Optional[str]
+    muc_dat: Optional[str]
+    ket_qua_he_thong: Literal['CHƯA ĐẾN KỲ ĐÁNH GIÁ', 'KHÔNG ĐẠT', 'ĐẠT']
+    nguyen_nhan: Optional[str]
+    hanh_dong_khac_phuc: Optional[str]
+    file_nguon: str = Field(min_length=1)
+    minh_chung_type: str = Field(min_length=1)
+    minh_chung_path: str = Field(min_length=1)
+    muc_dang_ky_numeric: Optional[float] = Field(allow_inf_nan=False)
+    muc_dat_numeric: Optional[float] = Field(allow_inf_nan=False)
+    updated_at: datetime
+    is_deleted: Literal[False]
+
+    @field_validator("updated_at")
+    @classmethod
+    def timezone_required(cls, value):
+        if value.tzinfo is None:
+            raise ValueError("updated_at must include timezone")
+        return value
+
+
 class Pagination(BaseModel):
     returned_records: int
     has_more: bool
@@ -119,6 +149,16 @@ class TeachingProgressResponse(BaseModel):
     generated_at: datetime
     data_as_of: datetime
     data: List[TeachingProgressRecord]
+    pagination: Pagination
+
+
+class KpiCuscResponse(BaseModel):
+    source_system: str
+    dataset: str
+    schema_version: str
+    generated_at: datetime
+    data_as_of: datetime
+    data: List[KpiCuscRecord]
     pagination: Pagination
 
 
@@ -181,6 +221,7 @@ def _load_teaching_baseline() -> list[dict]:
 
 BASELINE_RECORDS = _load_baseline()
 TEACHING_BASELINE_RECORDS = _load_teaching_baseline()
+KPI_BASELINE_RECORDS = _load_json_records(APP_DIR / "data/kpi_cusc.json", KpiCuscRecord)
 
 STATE_LOCK = Lock()
 STATE = {
@@ -576,6 +617,21 @@ def get_teaching_progress(
             next_cursor=next_cursor,
         ),
     )
+
+
+@app.get("/api/v1/kpi/cusc", response_model=KpiCuscResponse,
+         dependencies=[Depends(require_api_key)])
+def get_kpi_cusc(response: Response, updated_after: Optional[str] = Query(default=None),
+                 cursor: Optional[str] = Query(default=None),
+                 limit: int = Query(default=100, ge=1, le=MAX_LIMIT)):
+    records = copy.deepcopy(KPI_BASELINE_RECORDS)
+    page, has_more, next_cursor = _page_records(records, updated_after=updated_after, cursor=cursor, limit=limit)
+    response.headers["X-Mock-API"] = "true"
+    response.headers["X-Demo-Contract"] = "true"
+    return KpiCuscResponse(source_system=SOURCE_SYSTEM, dataset="kpi.cusc", schema_version="1.0-demo",
+        generated_at=datetime.now(timezone.utc), data_as_of=_data_as_of(records),
+        data=[KpiCuscRecord.model_validate(r) for r in page],
+        pagination=Pagination(returned_records=len(page), has_more=has_more, next_cursor=next_cursor))
 
 
 @app.get("/mock/scenarios")

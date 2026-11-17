@@ -318,7 +318,51 @@ TEACHING_PROGRESS_SOURCE_TO_CANONICAL = {
 }
 
 
+KPI_CUSC_DATASET = "kpi.cusc"
+KPI_CUSC_API_PATH = "/api/v1/kpi/cusc"
+KPI_CUSC_FIELDS = ('record_id', 'ma_chi_tieu', 'nhom_don_vi', 'quy_danh_gia', 'noi_dung_muc_tieu', 'dinh_ky_thu_thap', 'muc_dang_ky', 'muc_dat', 'ket_qua_he_thong', 'nguyen_nhan', 'hanh_dong_khac_phuc', 'file_nguon', 'minh_chung_type', 'minh_chung_path', 'muc_dang_ky_numeric', 'muc_dat_numeric', 'updated_at', 'is_deleted')
+KPI_CUSC_SCHEMA = StructType([
+    StructField("record_id", StringType(), True),
+    StructField("ma_chi_tieu", StringType(), True),
+    StructField("nhom_don_vi", StringType(), True),
+    StructField("quy_danh_gia", StringType(), True),
+    StructField("noi_dung_muc_tieu", StringType(), True),
+    StructField("dinh_ky_thu_thap", StringType(), True),
+    StructField("muc_dang_ky", StringType(), True),
+    StructField("muc_dat", StringType(), True),
+    StructField("ket_qua_he_thong", StringType(), True),
+    StructField("nguyen_nhan", StringType(), True),
+    StructField("hanh_dong_khac_phuc", StringType(), True),
+    StructField("file_nguon", StringType(), True),
+    StructField("minh_chung_type", StringType(), True),
+    StructField("minh_chung_path", StringType(), True),
+    StructField("muc_dang_ky_numeric", DoubleType(), True),
+    StructField("muc_dat_numeric", DoubleType(), True),
+    StructField("updated_at", TimestampType(), True),
+    StructField("is_deleted", BooleanType(), True),
+])
+KPI_CUSC_SOURCE_TO_CANONICAL = {name: {"record_id": "ma_ban_ghi", "updated_at": "thoi_gian_cap_nhat_nguon", "is_deleted": "da_xoa"}.get(name, name) for name in KPI_CUSC_FIELDS}
+
+
 DATASETS = {
+    # KPI API orchestration is sandbox-only; preflight enforces owned scope.
+    KPI_CUSC_DATASET: ApiDatasetConfig(
+        dataset=KPI_CUSC_DATASET, schema_version="1.0-demo",
+        json_schema_path=_BASE_DIR / "contracts/kpi_cusc.schema.json",
+        source_fields=KPI_CUSC_FIELDS, spark_source_schema=KPI_CUSC_SCHEMA,
+        bronze_prefix="bronze/api/ctu_ioc/kpi/cusc/", record_id_field="record_id",
+        source_updated_at_field="updated_at", source_delete_field=None,
+        # The generic Bronze sample comparator does not normalize pandas NaN
+        # versus JSON null. Sample only required non-null fields; sandbox
+        # acceptance compares every numeric business value, including NULLs.
+        sample_validation_fields=("ma_chi_tieu", "nhom_don_vi", "quy_danh_gia", "ket_qua_he_thong", "is_deleted"),
+        source_to_canonical=KPI_CUSC_SOURCE_TO_CANONICAL,
+        business_key=("ma_chi_tieu", "quy_danh_gia"),
+        silver_table="lakehouse.silver.kpi_cusc_master",
+        quarantine_table="lakehouse.silver.kpi_cusc_api_quarantine",
+        source_api_path=KPI_CUSC_API_PATH,
+        silver_processor="spark_kpi_to_silver:process_kpi_batch",
+        dbt_selector="tag:kpi", gold_table="lakehouse.gold.kpi_tong_hop_don_vi"),
     LEARNING_OUTCOMES_DATASET: ApiDatasetConfig(
         dataset=LEARNING_OUTCOMES_DATASET,
         schema_version="2.0",

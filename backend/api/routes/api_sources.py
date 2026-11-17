@@ -13,6 +13,8 @@ from core.security import decrypt_secret, encrypt_secret
 from db.database import get_db
 from db.models import ApiSource
 from core.config import (
+    KPI_API_ENABLED,
+    KPI_SOURCE_OWNER,
     AIRFLOW_API_DAG_ID,
     AIRFLOW_API_PASSWORD,
     AIRFLOW_API_USERNAME,
@@ -40,6 +42,11 @@ DEMO_SCENARIOS = {
         "dashboard_slug": "ctu-ioc-teaching-progress",
     },
 }
+
+
+if KPI_API_ENABLED and KPI_SOURCE_OWNER == "api":
+    DEMO_SCENARIOS["kpi.cusc"] = {"name":"KPI CUSC API", "path":"/api/v1/kpi/cusc",
+        "description":"KPI API: period results and heuristic WMA forecast.", "dashboard_slug":"kpi-cusc-api"}
 
 
 class InspectApiSourceRequest(BaseModel):
@@ -499,6 +506,8 @@ def trigger_api_dataset_pipeline(
         raise HTTPException(status_code=503, detail="Cấu hình DAG API không được hỗ trợ.")
     if dataset_id not in DEMO_SCENARIOS:
         raise HTTPException(status_code=422, detail="Dataset chưa được luồng API hỗ trợ.")
+    if dataset_id == "kpi.cusc" and (not KPI_API_ENABLED or KPI_SOURCE_OWNER != "api" or AIRFLOW_API_DAG_ID != "universal_lakehouse_pipeline"):
+        raise HTTPException(status_code=503, detail="KPI API is disabled or requires Universal with API source ownership.")
     parsed = urlparse(request.source_url.strip())
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         raise HTTPException(status_code=422, detail="URL API nguồn không hợp lệ.")
@@ -631,13 +640,38 @@ def get_api_dataset_pipeline_status(
 
         states = {t["task_id"]: t["state"] for t in tasks}
         outcome = None
+        if resolved_dag == "universal_lakehouse_pipeline":
+            # Older runs retain their original task IDs in Airflow history.
+            publish_task = ("api_flow.dbt_publish_gold" if "api_flow.dbt_publish_gold" in states
+                            else "api_flow.publish_gold")
+        else:
+            publish_task = "publish_gold"
         if run.get("state") == "success":
             if (states.get("api_flow.no_change") == "success" if resolved_dag == "universal_lakehouse_pipeline"
                     else states.get("ingest_bronze") == "skipped"):
                 outcome = "NO_CHANGE"
-            elif states.get("api_flow.publish_gold" if resolved_dag == "universal_lakehouse_pipeline" else "publish_gold") == "success":
+            elif states.get(publish_task) == "success":
                 outcome = "COMMITTED"
+        dashboard = {}
+        if dag_run_id.startswith("portal_api__cusc__") and run.get("state") == "success":
+            xcom = requests.get(f"{airflow_base}/taskInstances/auto_provision_superset/xcomEntries/return_value",
+                                auth=_airflow_auth(), timeout=10)
+            if xcom.status_code == 200:
+                value = xcom.json().get("value")
+                if isinstance(value,str):
+                    import json
+                    try:value=json.loads(value)
+                    except ValueError:
+                        # Airflow 2.x REST serializes XCom dictionaries with repr.
+                        import ast
+                        try:value=ast.literal_eval(value)
+                        except (ValueError,SyntaxError,TypeError,RecursionError):value=None
+                if isinstance(value,dict) and value.get("dataset_id")=="kpi.cusc":
+                    ready=value.get("imported") is True and value.get("dashboard_slug")=="kpi-cusc-api" and value.get("dashboard_verified") is True
+                    dashboard={"dashboard_ready":ready,"dashboard_slug":"kpi-cusc-api" if ready else None}
+            if not dashboard:dashboard={"dashboard_ready":False,"dashboard_slug":None}
         return {
+            **dashboard,
             "dag_id": resolved_dag,
             "dag_run_id": dag_run_id,
             "state": run.get("state", "unknown"),

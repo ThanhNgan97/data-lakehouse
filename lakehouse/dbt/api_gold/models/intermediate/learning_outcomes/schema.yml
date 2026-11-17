@@ -1,0 +1,114 @@
+version: 2
+models:
+  - name: int_learning_outcomes_metrics
+    description: "Đọc ref stg_learning_outcomes, giữ grain và bổ sung năm bắt đầu cùng ba chỉ số; ephemeral."
+    config:
+      meta:
+        data_mart: "education.learning_outcomes"
+        layer: "intermediate"
+        grain: ["ma_chuong_trinh", "nam_hoc", "hoc_ky"]
+        domain_sql_tests: ["learning_outcomes_grain", "learning_outcomes_lineage_part_0", "learning_outcomes_lineage_part_1", "learning_outcomes_lineage_part_2", "learning_outcomes_lineage_part_3", "learning_outcomes_periods", "learning_outcomes_reconciliation", "learning_outcomes_row_checks", "learning_outcomes_schema", "learning_period_grain", "learning_period_reconciliation", "learning_period_row_checks", "learning_period_schema"]
+    columns:
+      - name: ma_chuong_trinh
+        description: "Mã chương trình; cùng nam_hoc và hoc_ky xác định grain."
+      - name: ten_chuong_trinh
+        description: "Tên chương trình từ Silver."
+      - name: nam_hoc
+        description: "Nhãn năm học dạng YYYY-YYYY; giữ từ nguồn."
+      - name: hoc_ky
+        description: "Học kỳ trong năm học."
+      - name: so_sinh_vien
+        description: "Số sinh viên theo chương trình–kỳ do nguồn cung cấp."
+      - name: so_luot_hoc_phan_dat
+        description: "Tử số tính tỷ lệ qua học phần; số lượt, không phải số người duy nhất."
+      - name: tong_luot_hoc_phan
+        description: "Mẫu số tính tỷ lệ qua học phần."
+      - name: tong_diem_gpa
+        description: "Tổng điểm GPA do nguồn cung cấp, dùng cùng so_sinh_vien_tinh_gpa."
+      - name: so_sinh_vien_tinh_gpa
+        description: "Mẫu số tính GPA; không khẳng định duy nhất xuyên chương trình."
+      - name: so_sinh_vien_canh_bao
+        description: "Số sinh viên cảnh báo theo nguồn."
+      - name: so_sinh_vien_nguy_co_nghi_hoc
+        description: "Số sinh viên nguy cơ nghỉ học theo nguồn."
+      - name: so_sinh_vien_dung_tien_do
+        description: "Tử số tính tỷ lệ đúng tiến độ."
+      - name: so_sinh_vien_danh_gia_tien_do
+        description: "Mẫu số tính tỷ lệ đúng tiến độ."
+      - name: source_record_id
+        description: "Mã bản ghi Silver gốc; đổi tên từ ma_ban_ghi, không phát sinh ID mới."
+      - name: source_updated_at
+        description: "Thời điểm nguồn cập nhật, đổi tên từ thoi_gian_cap_nhat_nguon; khác thời điểm tạo Gold."
+      - name: source_batch_id
+        description: "Đợt nạp Silver gốc, đổi tên từ _batch_id."
+      - name: source_record_checksum
+        description: "Checksum nguồn, đổi tên từ _record_checksum; không tính lại tại model này."
+      - name: nam_bat_dau
+        description: "Năm đầu từ regex ^(\\d{4})- của nam_hoc; chuỗi rỗng đổi NULL trước ép integer."
+      - name: ty_le_qua_hoc_phan
+        description: "so_luot_hoc_phan_dat / tong_luot_hoc_phan × 100. Mẫu số <= 0 hoặc NULL cho NULL; không làm tròn tại đây."
+      - name: gpa_trung_binh
+        description: "tong_diem_gpa / so_sinh_vien_tinh_gpa. Mẫu số <= 0 hoặc NULL cho NULL."
+      - name: ty_le_dung_tien_do
+        description: "so_sinh_vien_dung_tien_do / so_sinh_vien_danh_gia_tien_do × 100. Mẫu số <= 0 hoặc NULL cho NULL."
+  - name: int_learning_outcomes_periods
+    description: "Đọc ref int_learning_outcomes_metrics. Window hẹp LAG theo chương trình rồi JOIN BACK bằng mã chương trình/năm bắt đầu/học kỳ; khóa phải duy nhất và hợp lệ để không nhân hoặc mất dòng. Kỳ trước là kỳ có sẵn, chưa tính chênh lệch."
+    config:
+      meta:
+        data_mart: "education.learning_outcomes"
+        layer: "intermediate"
+        grain: ["ma_chuong_trinh", "nam_hoc", "hoc_ky"]
+        domain_sql_tests: ["learning_outcomes_grain", "learning_outcomes_lineage_part_0", "learning_outcomes_lineage_part_1", "learning_outcomes_lineage_part_2", "learning_outcomes_lineage_part_3", "learning_outcomes_periods", "learning_outcomes_reconciliation", "learning_outcomes_row_checks", "learning_outcomes_schema", "learning_period_grain", "learning_period_reconciliation", "learning_period_row_checks", "learning_period_schema"]
+    columns:
+      - name: ma_chuong_trinh
+        description: "Mã chương trình; cùng nam_hoc và hoc_ky xác định grain."
+      - name: ten_chuong_trinh
+        description: "Tên chương trình từ Silver."
+      - name: nam_hoc
+        description: "Nhãn năm học dạng YYYY-YYYY; giữ từ nguồn."
+      - name: hoc_ky
+        description: "Học kỳ trong năm học."
+      - name: so_sinh_vien
+        description: "Số sinh viên theo chương trình–kỳ do nguồn cung cấp."
+      - name: so_luot_hoc_phan_dat
+        description: "Tử số tính tỷ lệ qua học phần; số lượt, không phải số người duy nhất."
+      - name: tong_luot_hoc_phan
+        description: "Mẫu số tính tỷ lệ qua học phần."
+      - name: tong_diem_gpa
+        description: "Tổng điểm GPA do nguồn cung cấp, dùng cùng so_sinh_vien_tinh_gpa."
+      - name: so_sinh_vien_tinh_gpa
+        description: "Mẫu số tính GPA; không khẳng định duy nhất xuyên chương trình."
+      - name: so_sinh_vien_canh_bao
+        description: "Số sinh viên cảnh báo theo nguồn."
+      - name: so_sinh_vien_nguy_co_nghi_hoc
+        description: "Số sinh viên nguy cơ nghỉ học theo nguồn."
+      - name: so_sinh_vien_dung_tien_do
+        description: "Tử số tính tỷ lệ đúng tiến độ."
+      - name: so_sinh_vien_danh_gia_tien_do
+        description: "Mẫu số tính tỷ lệ đúng tiến độ."
+      - name: source_record_id
+        description: "Mã bản ghi Silver gốc; đổi tên từ ma_ban_ghi, không phát sinh ID mới."
+      - name: source_updated_at
+        description: "Thời điểm nguồn cập nhật, đổi tên từ thoi_gian_cap_nhat_nguon; khác thời điểm tạo Gold."
+      - name: source_batch_id
+        description: "Đợt nạp Silver gốc, đổi tên từ _batch_id."
+      - name: source_record_checksum
+        description: "Checksum nguồn, đổi tên từ _record_checksum; không tính lại tại model này."
+      - name: nam_bat_dau
+        description: "Năm đầu từ regex ^(\\d{4})- của nam_hoc; chuỗi rỗng đổi NULL trước ép integer."
+      - name: ty_le_qua_hoc_phan
+        description: "so_luot_hoc_phan_dat / tong_luot_hoc_phan × 100. Mẫu số <= 0 hoặc NULL cho NULL; không làm tròn tại đây."
+      - name: gpa_trung_binh
+        description: "tong_diem_gpa / so_sinh_vien_tinh_gpa. Mẫu số <= 0 hoặc NULL cho NULL."
+      - name: ty_le_dung_tien_do
+        description: "so_sinh_vien_dung_tien_do / so_sinh_vien_danh_gia_tien_do × 100. Mẫu số <= 0 hoặc NULL cho NULL."
+      - name: nam_hoc_truoc
+        description: "Năm học của dòng trước trong cùng chương trình, sắp nam_bat_dau rồi hoc_ky."
+      - name: hoc_ky_truoc
+        description: "Học kỳ của dòng trước có trong dữ liệu; không tự bổ sung kỳ thiếu."
+      - name: ty_le_qua_hoc_phan_truoc
+        description: "LAG tỷ lệ qua học phần; dòng đầu chương trình có NULL."
+      - name: gpa_trung_binh_truoc
+        description: "LAG GPA; không bỏ qua dòng có giá trị NULL."
+      - name: ty_le_dung_tien_do_truoc
+        description: "LAG tỷ lệ đúng tiến độ; dòng đầu chương trình có NULL."

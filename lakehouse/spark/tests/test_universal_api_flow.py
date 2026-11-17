@@ -188,33 +188,43 @@ class UniversalApiGraphTest(unittest.TestCase):
         self.assertEqual(dag.get_task("api_flow.check_ingestion_result").downstream_task_ids,
                          {"api_flow.validate_bronze", "api_flow.no_change"})
         for left, right in zip(MODULE.API_COMMANDS[2:], MODULE.API_COMMANDS[3:]):
-            task = dag.get_task("api_flow." + left.replace("-", "_"))
-            self.assertEqual(task.downstream_task_ids, {"api_flow." + right.replace("-", "_")})
+            task = dag.get_task("api_flow." + MODULE.api_task_id(left))
+            self.assertEqual(task.downstream_task_ids, {"api_flow." + MODULE.api_task_id(right)})
 
     def test_api_joins_common_smoke_and_dashboard(self):
         dag = MODULE.dag
         self.assertEqual(dag.get_task("join_and_smoke_test").upstream_task_ids,
-            {"kpi_flow.predictive_analysis", "generic_flow.process_dynamic_silver_gold",
+            {"kpi_flow.dbt_publish_gold", "generic_flow.process_dynamic_silver_gold",
              "relational_flow.process_relational_context", "api_flow.complete"})
         self.assertEqual(dag.get_task("auto_provision_superset").upstream_task_ids, {"join_and_smoke_test"})
         final = dag.get_task("api_flow.complete")
         self.assertEqual(final.trigger_rule, TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS)
-        self.assertEqual(final.upstream_task_ids, {"api_flow.no_change", "api_flow.publish_gold"})
+        self.assertEqual(final.upstream_task_ids, {"api_flow.no_change", "api_flow.dbt_publish_gold"})
         self.assertEqual(final.downstream_task_ids, {'join_and_smoke_test'})
         self.assertNotIn('api_flow.trino_smoke_test', dag.task_ids)
 
     def test_legacy_branches_keep_original_chains_and_rules(self):
         dag = MODULE.dag
-        chain = ["ingest_bronze", "bronze_to_silver", "silver_to_gold", "predictive_analysis"]
+        chain = ["ingest_bronze", "bronze_to_silver", "dbt_prepare_gold", "dbt_process_gold", "dbt_validate_gold", "dbt_publish_gold"]
         for left, right in zip(chain, chain[1:]):
             self.assertEqual(dag.get_task("kpi_flow." + left).downstream_task_ids, {"kpi_flow." + right})
         self.assertEqual(dag.get_task("join_and_smoke_test").trigger_rule,
                          TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS)
         self.assertEqual(dag.get_task("auto_provision_superset").trigger_rule, TriggerRule.ALL_SUCCESS)
         for command in MODULE.API_COMMANDS:
-            task = dag.get_task("api_flow." + command.replace("-", "_"))
+            task = dag.get_task("api_flow." + MODULE.api_task_id(command))
             self.assertEqual(task.trigger_rule, TriggerRule.ALL_SUCCESS)
             self.assertFalse(task.do_xcom_push)
+
+    def test_dbt_task_ids_preserve_dispatched_commands(self):
+        gold_commands = ['prepare-gold', 'process-gold', 'validate-gold', 'publish-gold']
+        gold_tasks = ['dbt_prepare_gold', 'dbt_process_gold', 'dbt_validate_gold', 'dbt_publish_gold']
+        for command, name in zip(gold_commands, gold_tasks):
+            task = MODULE.dag.get_task('api_flow.' + name)
+            self.assertEqual(task.op_kwargs, {'command': command})
+            self.assertNotIn('api_flow.' + command.replace('-', '_'), MODULE.dag.task_ids)
+        self.assertEqual({t for t in MODULE.dag.task_ids if '.dbt_' in t},
+                         {group + '.' + name for group in ('api_flow', 'kpi_flow') for name in gold_tasks})
 
 
 class SandboxConfigurationTest(unittest.TestCase):
@@ -353,3 +363,48 @@ class SandboxConfigurationTest(unittest.TestCase):
         self.assertEqual(argv[-3:-1], ["sh", "-c"])
         self.assertIn(".sandbox-writecheck-0123456789", argv[-1])
         self.assertNotIn(".properties", argv[-1])
+
+
+class KpiApiFlowTest(unittest.TestCase):
+    def test_kpi_explicit_api_routes_to_api_flow(self):
+        ctx=context(dict(input_type="registered_api",dataset_id="kpi.cusc",source_api_url="http://sb-mock:8000/api/v1/kpi/cusc"))
+        ctx['ti']=Mock()
+        values={'route_target':'registered_api','registered_dataset_id':'kpi.cusc'}
+        ctx['ti'].xcom_pull.side_effect=lambda task_ids,key:values.get(key)
+        self.assertEqual(MODULE.determine_branch(**ctx),'api_flow.api_preflight')
+        with patch('kpi_api_scope.require_api_scope',side_effect=RuntimeError('outside')),patch.object(MODULE.subprocess,'run') as run,self.assertRaises(RuntimeError):MODULE.run_api_command('ingest-bronze',**ctx)
+        run.assert_not_called()
+
+    def test_kpi_updated_completion_requires_publication_and_no_dashboard_claim(self):
+        config=get_dataset_config('kpi.cusc')
+        receipt={'status':'COMMITTED'}
+        with patch.object(MODULE,'_api_receipt',return_value=(config,'universal_lakehouse_pipeline::run',receipt)),patch('dbt_gold_runtime.load',return_value={'phase':'published'}) as load,patch('kpi_api_scope.require_api_scope',return_value={'mode':'api_sandbox'}):
+            result=MODULE.complete_api_flow(**context())
+            self.assertEqual(result['dashboard_status'],'NOT_CONFIGURED')
+            self.assertIsNone(result['dashboard_slug'])
+            load.assert_called_once_with(config,'universal_lakehouse_pipeline::run',kpi_mode='api_sandbox')
+        with patch.object(MODULE,'_api_receipt',return_value=(config,'run',receipt)),patch('dbt_gold_runtime.load',return_value={'phase':'built'}),patch('kpi_api_scope.require_api_scope',return_value={'mode':'api_sandbox'}),self.assertRaises(AirflowException):MODULE.complete_api_flow(**context())
+
+    def test_kpi_no_change_never_loads_or_republishes_gold(self):
+        config=get_dataset_config('kpi.cusc')
+        with patch.object(MODULE,'_api_receipt',return_value=(config,'run',{'status':'NO_CHANGE'})),patch('dbt_gold_runtime.load') as load:
+            result=MODULE.complete_api_flow(**context())
+            self.assertEqual(result['status'],'NO_CHANGE')
+            self.assertFalse(result['published_by_this_run']);load.assert_not_called()
+
+
+class KpiApplicationDashboardTest(unittest.TestCase):
+    def test_api_ownership_blocks_document_route_before_ingestion(self):
+        ctx=context({'input_path':'staging/kpi.pdf'});ctx['ti']=Mock()
+        ctx['ti'].xcom_pull.side_effect=lambda task_ids,key:{'route_target':'legacy_kpi','input_path':'staging/kpi.pdf'}.get(key)
+        with patch('kpi_api_scope.document_writes_blocked',return_value=True),self.assertRaises(AirflowException):MODULE.determine_branch(**ctx)
+
+    def test_application_provision_requires_matching_shared_smoke(self):
+        result={'dataset_id':'kpi.cusc','status':'UPDATED','dashboard_slug':None}
+        ctx=context();ctx['ti']=Mock();ctx['ti'].xcom_pull.return_value={}
+        with patch.object(MODULE,'completed_api_result',return_value=result),patch('superset_kpi_api.provision') as provision,self.assertRaises(AirflowException):MODULE.provision_superset_dashboard_task(**ctx)
+        provision.assert_not_called()
+        ctx['ti'].xcom_pull.return_value=dict(result,smoke_passed=True)
+        with patch.object(MODULE,'completed_api_result',return_value=result),patch('kpi_api_scope.require_api_scope',return_value={'mode':'api_main'}),patch('superset_kpi_api.provision',return_value={'dashboard_slug':'kpi-cusc-api','imported':True,'dashboard_verified':True}) as provision:
+            final=MODULE.provision_superset_dashboard_task(**ctx)
+            self.assertTrue(final['dashboard_verified']);provision.assert_called_once()

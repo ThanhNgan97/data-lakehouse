@@ -328,3 +328,31 @@ Full readiness remains blocked while API sandbox `3a6087e2b6` is running
 (five owned containers observed); no container was stopped by the implementation
 work. After cleaning it up, use this prepared plan for `--check`, then `--run`.
 Earlier preparation `b2b4b5a138` predates a final assertion update; do not run it.
+
+
+## K3 KPI dbt change ? current regression expectations
+
+Earlier sections record the Spark KPI baseline. The current approved KPI chain is
+`ingest_bronze -> bronze_to_silver -> prepare_gold -> process_gold -> validate_gold -> publish_gold`.
+Only its first two tasks execute Spark. Publication feeds the existing shared join.
+Shared smoke requires this run's published five-table bundle; provisioning requires
+its successful smoke result. Outer API/Generic/Relational routing is unchanged.
+
+Run unit/graph tests without triggering a business DAG:
+
+```powershell
+docker exec demo-airflow-scheduler mkdir -p /tmp/kpi-k3-tests
+docker cp lakehouse/dbt/service/result_gate.py demo-airflow-scheduler:/tmp/kpi-k3-tests/result_gate.py
+docker cp scripts/verify_universal_api_sandbox.py demo-airflow-scheduler:/tmp/kpi-k3-tests/sandbox.py
+docker cp docker-compose.universal-api-sandbox.yml demo-airflow-scheduler:/tmp/kpi-k3-tests/sandbox.yml
+docker exec -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/tmp/kpi-k3-tests:/opt/airflow/spark:/opt/airflow/spark/tests -e UNIVERSAL_SANDBOX_SCRIPT=/tmp/kpi-k3-tests/sandbox.py -e UNIVERSAL_SANDBOX_COMPOSE=/tmp/kpi-k3-tests/sandbox.yml demo-airflow-scheduler python -m unittest test_kpi_gold_runtime test_dbt_gold_runtime test_dbt_result_gate test_universal_api_flow test_universal_kpi_flow -q
+python scripts/verify_universal_regression.py
+docker exec demo-airflow-scheduler airflow dags list-import-errors
+```
+
+73 unit tests passed; C1_PASS_WITH_KNOWN_GAPS and no DAG import errors were observed.
+Full K3 execution is pending the NEW isolated `--suite files` run described in
+`docs/kpi-dbt-integration.md`. This suite intentionally allows one namespaced KPI
+dbt job and compares forecasts against chronological WMA rather than legacy
+string-order forecasts. Generic/Relational/no-Gold must not submit dbt jobs.
+Production dashboard import and actual UI remain outside this sandbox acceptance.

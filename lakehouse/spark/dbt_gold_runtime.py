@@ -9,7 +9,7 @@ import boto3
 from botocore.config import Config
 import requests
 
-from dbt_gold_contract import identity, outputs, SQL_VALIDATION_CONTRACT, require_config
+from dbt_gold_contract import identity, outputs, SQL_VALIDATION_CONTRACT, require_config, validation_contract
 from env_config import S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY, S3_BUCKET_NAME, NESSIE_API_URL
 
 WORKER = os.environ.get("DBT_GOLD_WORKER_URL", "http://dbt-worker:8080")
@@ -45,7 +45,7 @@ def state_key(config, run_id):
     return "orchestration/dbt_gold/" + identity(config.dataset, run_id)[0] + ".json"
 
 
-def load(config, run_id, optional=False):
+def load(config, run_id, optional=False, *, kpi_mode=None):
     require_config(config)
     try:
         result = store().get_object(Bucket=S3_BUCKET_NAME, Key=state_key(config, run_id))
@@ -58,12 +58,15 @@ def load(config, run_id, optional=False):
         raise RuntimeError("Gold state identity mismatch")
     job, ref, alias = identity(config.dataset, run_id)
     if (state.get("job") != job or state.get("ref") != ref or state.get("alias") != alias
-            or state.get("validation_contract") != SQL_VALIDATION_CONTRACT
+            or state.get("validation_contract") != validation_contract(config.dataset)
             or {name: item.get("alias") for name, item in state.get("outputs", {}).items()}
             != outputs(config.dataset, run_id)):
         raise RuntimeError("Gold state contract/output identity mismatch")
     if state["target_ref"] != os.environ.get("GOLD_TARGET_REF", "main"):
         raise RuntimeError("Target ref changed within the same run")
+    if config.dataset == "kpi.cusc":
+        from kpi_gold_orchestration import validate_target
+        validate_target(state["target_ref"], run_id, mode=kpi_mode)
     return state
 
 
@@ -79,6 +82,9 @@ def prepare(config, run_id):
         return state
     job, ref, alias = identity(config.dataset, run_id)
     target = os.environ.get("GOLD_TARGET_REF", "main")
+    if config.dataset == "kpi.cusc":
+        from kpi_gold_orchestration import validate_target
+        validate_target(target, run_id)
     if target != "main" and not target.startswith("dbt_gold_test_"):
         raise ValueError("Only main or dbt_gold_test_* targets are allowed")
     base_hash = head(target)
@@ -97,7 +103,7 @@ def prepare(config, run_id):
 
     state = {"dataset": config.dataset, "run_id": run_id, "job": job, "ref": ref,
              "alias": alias, "target_ref": target, "base_hash": base_hash,
-             "phase": "prepared", "validation_contract": SQL_VALIDATION_CONTRACT, "source_content": source}
+             "phase": "prepared", "validation_contract": validation_contract(config.dataset), "source_content": source}
     state["outputs"] = {name: {"alias": candidate_alias,
         "original_content": content(target, "gold." + name, base_hash)}
         for name, candidate_alias in outputs(config.dataset, run_id).items()}
@@ -113,7 +119,7 @@ def worker_result(state):
             or result.get("dataset") != state["dataset"]
             or result.get("job_id") != state["job"] or result.get("run_id") != state["run_id"]
             or result.get("expected_head") != state["base_hash"]
-            or result.get("validation_contract") != SQL_VALIDATION_CONTRACT
+            or result.get("validation_contract") != validation_contract(state["dataset"])
             or result.get("catalog_cleanup_failed")):
         raise RuntimeError("dbt worker has not produced a successful build")
     return result
@@ -179,7 +185,7 @@ def _validate_sql(config, run_id, state):
         raise RuntimeError("Gold build must complete before validation")
     result = worker_result(state)
     expected_contract = state.get("validation_contract")
-    if expected_contract != SQL_VALIDATION_CONTRACT or result.get("validation_contract") != expected_contract or result.get("dataset") != config.dataset:
+    if expected_contract != validation_contract(config.dataset) or result.get("validation_contract") != expected_contract or result.get("dataset") != config.dataset:
         raise RuntimeError("Build lacks the current mandatory SQL quality contract; start a new run")
     if result["artifact_sha256"] != state["artifact_sha256"]:
         raise RuntimeError("Build artifact changed after completion")
@@ -214,8 +220,8 @@ def _validate_sql(config, run_id, state):
         candidates[name] = candidate
     if head(state["ref"]) != guarded_hash:
         raise RuntimeError("Candidate changed during quality validation")
-    state.update(phase="validated", validation_contract=SQL_VALIDATION_CONTRACT,
-                 quality={"engine":"dbt_sql", "contract":SQL_VALIDATION_CONTRACT, "metadata_guard":guard_receipt},
+    state.update(phase="validated", validation_contract=validation_contract(config.dataset),
+                 quality={"engine":"dbt_sql", "contract":validation_contract(config.dataset), "metadata_guard":guard_receipt},
                  validated_hash=guarded_hash, candidate_contents=candidates)
     save(config, run_id, state)
 

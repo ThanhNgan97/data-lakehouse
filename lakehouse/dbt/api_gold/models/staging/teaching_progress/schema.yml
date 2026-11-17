@@ -1,0 +1,31 @@
+version: 2
+models:
+  - name: stg_teaching_progress
+    description: "Đọc source silver.teaching_progress, chọn cột và đổi tên lineage. Silver chịu trách nhiệm làm sạch/loại trùng; model không lọc hoặc tổng hợp."
+    config:
+      meta:
+        data_mart: "education.teaching_progress"
+        layer: "staging"
+        grain: ["ma_lop_hoc_phan", "nam_hoc", "hoc_ky"]
+        domain_sql_tests: ["not_null_fct_teaching_progress__gold_updated_at", "not_null_fct_teaching_progress_hoc_ky", "not_null_fct_teaching_progress_ma_lop_hoc_phan", "not_null_fct_teaching_progress_nam_hoc", "not_null_fct_teaching_progress_source_batch_id", "not_null_fct_teaching_progress_source_record_checksum", "not_null_fct_teaching_progress_source_record_id", "not_null_fct_teaching_progress_source_updated_at", "not_null_fct_teaching_progress_ty_le_tien_do_giang_day", "teaching_progress_grain", "teaching_progress_lineage", "teaching_progress_monitor_count", "teaching_progress_range", "teaching_progress_reconciliation", "teaching_progress_schema"]
+    columns:
+      - name: ma_don_vi
+        description: "Mã đơn vị từ Silver."
+      - name: ten_don_vi
+        description: "Tên đơn vị từ Silver."
+      - name: ma_lop_hoc_phan
+        description: "Mã lớp học phần; cùng năm học và học kỳ xác định grain."
+      - name: nam_hoc
+        description: "Năm học từ nguồn."
+      - name: hoc_ky
+        description: "Học kỳ từ nguồn."
+      - name: ty_le_tien_do_giang_day
+        description: "Tỷ lệ nguồn cung cấp, giữ nguyên giá trị và kiểu; không tính lại từ số tiết hoặc bình quân có trọng số."
+      - name: source_record_id
+        description: "Mã bản ghi Silver gốc; đổi tên từ ma_ban_ghi, không phát sinh ID mới."
+      - name: source_updated_at
+        description: "Thời điểm nguồn cập nhật, đổi tên từ thoi_gian_cap_nhat_nguon; khác thời điểm tạo Gold."
+      - name: source_batch_id
+        description: "Đợt nạp Silver gốc, đổi tên từ _batch_id."
+      - name: source_record_checksum
+        description: "Checksum nguồn, đổi tên từ _record_checksum; không tính lại tại model này."

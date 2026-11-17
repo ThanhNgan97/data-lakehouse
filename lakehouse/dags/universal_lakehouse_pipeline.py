@@ -45,6 +45,12 @@ API_COMMANDS = (
     "validate-silver", "prepare-gold", "process-gold", "validate-gold",
     "publish-gold",
 )
+DBT_API_COMMANDS = frozenset(("prepare-gold", "process-gold", "validate-gold", "publish-gold"))
+
+
+def api_task_id(command):
+    """Expose the dbt lifecycle in the graph without changing CLI commands."""
+    return ("dbt_" if command in DBT_API_COMMANDS else "") + command.replace("-", "_")
 
 
 def _input_conf(context):
@@ -62,6 +68,9 @@ def _api_context(context):
     run_id = context.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         raise AirflowException("Missing Universal run identity")
+    if config.dataset == "kpi.cusc":
+        from kpi_api_scope import require_api_scope
+        require_api_scope()
     # Prevent collisions with the same manually supplied run_id on the old API DAG.
     return config, UNIVERSAL_DAG_ID + "::" + run_id, conf
 
@@ -75,6 +84,9 @@ def run_api_command(command, **context):
     # An absent explicit token must not silently authenticate with another profile.
     env.pop("CTU_IOC_API_KEY", None)
     env.pop("MOCK_API_KEY", None)
+    if config.dataset == "kpi.cusc":
+        from kpi_api_scope import require_api_scope
+        env["KPI_GOLD_MODE"] = require_api_scope()["mode"]
     result = subprocess.run(
         [sys.executable, "api_dataset_orchestration.py", command,
          "--dataset-id", config.dataset, "--run-id", run_id,
@@ -84,6 +96,57 @@ def run_api_command(command, **context):
     if result.returncode != 0:
         raise AirflowException("API command failed: " + command)
 
+
+
+def _kpi_run_id(context):
+    from kpi_api_scope import document_writes_blocked
+    if document_writes_blocked():
+        raise AirflowException("Document KPI writes are blocked while API owns the dataset")
+    if validate_input(_input_conf(context))["input_type"] != FILE_INPUT:
+        raise AirflowException("KPI requires file input")
+    if context["ti"].xcom_pull(task_ids="branch_router", key="return_value") != "kpi_flow.ingest_bronze":
+        raise AirflowException("KPI branch was not selected")
+    run_id = context.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        raise AirflowException("Missing KPI run identity")
+    return UNIVERSAL_DAG_ID + "::" + run_id
+
+
+def run_kpi_command(phase, **context):
+    if phase not in ("prepare", "build", "validate", "publish", "complete"):
+        raise AirflowException("Unsupported KPI phase")
+    run_id = _kpi_run_id(context)
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    env.setdefault("GOLD_TARGET_REF", "main")
+    # The isolated Universal sandbox uses its own Nessie main. A non-main
+    # override must never silently select a production mode.
+    mode = "universal" if env["GOLD_TARGET_REF"] == "main" else "sandbox"
+    result = subprocess.run([sys.executable, "kpi_gold_orchestration.py", phase,
+        "--run-id", run_id, "--mode", mode], cwd=SPARK_DIR, env=env,
+        timeout=1800, capture_output=True, text=True, check=False)
+    if result.stdout:
+        print(result.stdout)
+    if result.stderr:
+        print(result.stderr, file=sys.stderr)
+    if result.returncode:
+        raise AirflowException("KPI command failed: " + phase)
+    if phase in ("publish", "complete"):
+        from dbt_gold_contract import KPI_OUTPUTS
+        value = json.loads(result.stdout)
+        if (value.get("dataset_id") != "kpi.cusc" or value.get("run_id") != run_id
+                or value.get("status") != "PUBLISHED" or value.get("target_ref") != env["GOLD_TARGET_REF"]
+                or not value.get("published_hash")
+                or value.get("gold_tables") != ["lakehouse.gold." + name for name in KPI_OUTPUTS]):
+            raise AirflowException("KPI completion identity/output mismatch")
+        return value
+
+
+def completed_kpi_result(context):
+    result = run_kpi_command("complete", **context)
+    published = context["ti"].xcom_pull(task_ids="kpi_flow.dbt_publish_gold", key="return_value")
+    if result != published:
+        raise AirflowException("KPI publication receipt differs from this DAG run")
+    return result
 
 def _api_receipt(context):
     from api_run_receipt import ApiRunReceiptStore, source_hash
@@ -117,8 +180,16 @@ def complete_api_flow(**context):
     updated = receipt["status"] == "COMMITTED"
     if updated:
         from dbt_gold_runtime import load
-        if load(config, run_id)["phase"] != "published":
+        if config.dataset == "kpi.cusc":
+            from kpi_api_scope import require_api_scope
+            state = load(config, run_id, kpi_mode=require_api_scope()["mode"])
+        else:
+            state = load(config, run_id)
+        if state["phase"] != "published":
             raise AirflowException("API Gold bundle has not been published")
+    if config.dataset == "kpi.cusc":
+        return {"dataset_id":config.dataset,"status":"UPDATED" if updated else "NO_CHANGE",
+                "published_by_this_run":updated,"dashboard_slug":None,"dashboard_status":"NOT_CONFIGURED"}
     # Registered APIs use their existing dashboard. Do not provision generic charts.
     return {"dataset_id": config.dataset, "status": "UPDATED" if updated else "NO_CHANGE",
             "published_by_this_run": updated,
@@ -360,6 +431,9 @@ def determine_branch(**context):
     print(f"🔀 [Branch Router] Route target nhận được từ AI: '{route_target}'")
 
     if route_target == "legacy_kpi":
+        from kpi_api_scope import document_writes_blocked
+        if document_writes_blocked():
+            raise AirflowException("KPI source is owned by API; document ingestion is disabled before staging writes")
         # Legacy KPI is an OCR/document flow. Structured KPI files are already
         # parsed datasets and belong in the generic Spark transformation flow.
         extension = Path(input_path).suffix.lower()
@@ -478,9 +552,13 @@ def smoke_test_trino(**context):
     outputs = resolved_file_outputs(context)
     s3_staging_key = ti.xcom_pull(task_ids="ai_semantic_profiler", key="s3_staging_key")
     context_manifest = ti.xcom_pull(task_ids="ai_semantic_profiler", key="context_manifest")
+    selected_kpi = ti.xcom_pull(task_ids="branch_router", key="return_value") == "kpi_flow.ingest_bronze"
+    kpi_result = completed_kpi_result(context) if selected_kpi else None
     required = [outputs["silver_table"]]
     if outputs["gold_materialized"]:
         required.append(outputs["gold_table"])
+    if kpi_result:
+        required = [outputs["silver_table"], *kpi_result["gold_tables"]]
     for table in required:
         if not _trino_rest_query(f"SELECT * FROM {table} LIMIT 1"):
             raise RuntimeError("Required output is not queryable through Trino: " + table)
@@ -547,6 +625,9 @@ def smoke_test_trino(**context):
                 f"Không thể xác minh và archive file nguồn trên Ozone: {ae}"
             ) from ae
 
+    if kpi_result:
+        return dict(kpi_result, smoke_passed=True)
+
 
 # =====================================================================
 # TASK 5: DYNAMIC SUPERSET PROVISIONING (BI PLANE AUTOMATION)
@@ -559,7 +640,18 @@ def provision_superset_dashboard_task(**context):
         smoke = context["ti"].xcom_pull(task_ids="join_and_smoke_test", key="return_value")
         if smoke != dict(result, smoke_passed=True):
             raise AirflowException("API dashboard requires successful shared smoke")
-        return dict(result, imported=False, dashboard_action="USE_EXISTING")
+        if result["dataset_id"] == "kpi.cusc":
+            from kpi_api_scope import require_api_scope
+            scope = require_api_scope()
+            if scope["mode"] == "api_main":
+                from superset_kpi_api import provision
+                dashboard=provision()
+                return dict(result, **dashboard)
+        return dict(result, imported=False, dashboard_action="NOT_CONFIGURED" if result.get("dashboard_status") == "NOT_CONFIGURED" else "USE_EXISTING")
+    if context["ti"].xcom_pull(task_ids="branch_router", key="return_value") == "kpi_flow.ingest_bronze":
+        result = completed_kpi_result(context)
+        if context["ti"].xcom_pull(task_ids="join_and_smoke_test", key="return_value") != dict(result, smoke_passed=True):
+            raise AirflowException("KPI dashboard requires successful five-table smoke")
     superset_mode = os.environ.get("UNIVERSAL_SUPERSET_MODE", "import")
     if superset_mode not in ("import", "metadata_only"):
         raise RuntimeError("Unsupported UNIVERSAL_SUPERSET_MODE")
@@ -639,21 +731,20 @@ with DAG(
             task_id="bronze_to_silver",
             bash_command="cd /opt/airflow/spark && python spark_bronze_to_silver.py --run_id {{ run_id }}",
         )
-        kpi_silver_to_gold = BashOperator(
-            task_id="silver_to_gold",
-            bash_command="cd /opt/airflow/spark && python spark_silver_to_gold.py",
-        )
-        kpi_predictive_analysis = BashOperator(
-            task_id="predictive_analysis",
-            bash_command="cd /opt/airflow/spark && python spark_predictive_analysis.py",
-        )
-        kpi_ingest_bronze >> kpi_bronze_to_silver >> kpi_silver_to_gold >> kpi_predictive_analysis
+        kpi_gold_tasks = {
+            name: PythonOperator(task_id=task, python_callable=run_kpi_command,
+                op_kwargs={"phase": name}, do_xcom_push=name == "publish")
+            for name, task in (("prepare", "dbt_prepare_gold"), ("build", "dbt_process_gold"),
+                               ("validate", "dbt_validate_gold"), ("publish", "dbt_publish_gold"))
+        }
+        kpi_ingest_bronze >> kpi_bronze_to_silver >> kpi_gold_tasks["prepare"]
+        kpi_gold_tasks["prepare"] >> kpi_gold_tasks["build"] >> kpi_gold_tasks["validate"] >> kpi_gold_tasks["publish"]
 
     # 4. Branch B: Registered Education APIs
     with TaskGroup("api_flow", tooltip="Xử lý API giáo dục đã đăng ký") as api_flow:
         api_tasks = {
             command: PythonOperator(
-                task_id=command.replace("-", "_"), python_callable=run_api_command,
+                task_id=api_task_id(command), python_callable=run_api_command,
                 op_kwargs={"command": command}, do_xcom_push=False,
             ) for command in API_COMMANDS
         }
@@ -718,6 +809,6 @@ with DAG(
     # Wire DAG Dependencies
     ai_semantic_profiler >> branch_router
     branch_router >> [api_tasks["api-preflight"], kpi_ingest_bronze, process_dynamic, process_relational]
-    [api_complete, kpi_predictive_analysis, process_dynamic, process_relational] >> join_and_smoke_test
+    [api_complete, kpi_gold_tasks["publish"], process_dynamic, process_relational] >> join_and_smoke_test
     join_and_smoke_test >> auto_provision_superset
 

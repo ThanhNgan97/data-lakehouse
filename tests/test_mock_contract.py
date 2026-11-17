@@ -370,3 +370,68 @@ def test_generic_ingestion_has_no_learning_outcomes_canonical_hardcodes():
     )
 
     assert remaining == []
+
+
+@pytest.fixture
+def kpi_mock_client(monkeypatch):
+    import importlib.util
+    import sys
+    from fastapi.testclient import TestClient
+    spec=importlib.util.spec_from_file_location('kpi_mock_contract_under_test',MOCK_MAIN)
+    module=importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules,spec.name,module)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv('MOCK_AUTH_REQUIRED','true')
+    monkeypatch.setenv('MOCK_API_KEY','unit-test-only-key')
+    with TestClient(module.app) as client:
+        yield client,module
+
+
+def test_kpi_mock_auth_pagination_schema_and_stable_ids(kpi_mock_client):
+    client,module=kpi_mock_client
+    url='/api/v1/kpi/cusc'
+    assert client.get(url).status_code==401
+    assert client.get(url,headers={'Authorization':'Bearer wrong'}).status_code==401
+    headers={'Authorization':'Bearer unit-test-only-key'}
+    schema=json.loads((ROOT/'lakehouse/spark/contracts/kpi_cusc.schema.json').read_text(encoding='utf-8'))
+    validator=Draft202012Validator(schema,format_checker=FormatChecker())
+    rows=[];cursor=None;seen=set();as_of=None
+    while True:
+        params={'limit':5}
+        if cursor:params['cursor']=cursor
+        response=client.get(url,params=params,headers=headers)
+        assert response.status_code==200
+        payload=response.json();validator.validate(payload)
+        assert response.headers['X-Demo-Contract']=='true'
+        if as_of is None:as_of=payload['data_as_of']
+        assert payload['data_as_of']==as_of
+        rows.extend(payload['data'])
+        assert payload['pagination']['returned_records']==len(payload['data'])
+        if not payload['pagination']['has_more']:break
+        cursor=payload['pagination']['next_cursor'];assert cursor and cursor not in seen;seen.add(cursor)
+    assert len(rows)==28
+    assert len({r['record_id'] for r in rows})==28
+    assert len({(r['ma_chi_tieu'],r['quy_danh_gia']) for r in rows})==28
+    again=client.get(url,headers=headers).json()['data']
+    assert rows==again
+    assert all(r['is_deleted'] is False for r in rows)
+
+
+def test_kpi_mock_incremental_and_invalid_cursors(kpi_mock_client):
+    client,module=kpi_mock_client
+    headers={'Authorization':'Bearer unit-test-only-key'}
+    url='/api/v1/kpi/cusc'
+    payload=client.get(url,headers=headers).json()
+    response=client.get(url,params={'updated_after':payload['data_as_of']},headers=headers)
+    assert response.status_code==200 and response.json()['data']==[]
+    for params in ({'cursor':'invalid'},{'updated_after':'2026-11-03T00:00:00'},{'limit':0}):
+        assert client.get(url,params=params,headers=headers).status_code in (400,422)
+
+
+def test_kpi_mock_refuses_delete_invalid_quarter_and_naive_time(kpi_mock_client):
+    from pydantic import ValidationError as ModelError
+    client,module=kpi_mock_client
+    row=deepcopy(module.KPI_BASELINE_RECORDS[0])
+    for fields in ({'is_deleted':True},{'quy_danh_gia':'Q5/2026'},{'updated_at':'2026-11-03T00:00:00'},{'muc_dat_numeric':float('inf')}):
+        invalid=dict(row,**fields)
+        with pytest.raises(ModelError):module.KpiCuscRecord.model_validate(invalid)

@@ -29,6 +29,7 @@ def _validate_candidate(
         data_layer=data_layer,
         source_kind=source_kind,
         execution_engine="sql",
+        contract_version=config.gx_contract_version,
     )
     binding = dbt_gold_candidate_binding(dataset_id, run_id, route.data_asset_ref)
     if state.get("ref") != binding.candidate_branch:

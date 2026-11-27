@@ -9,6 +9,8 @@ from fastapi import HTTPException, Response
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from api.routes import api_sources
+
+
 from api.routes.api_sources import (
     ConfigureApiCredentialRequest,
     LoginAuthenticationRequest,
@@ -23,6 +25,39 @@ from api.routes.api_sources import (
 )
 from core.security import decrypt_secret, encrypt_secret
 from db.models import ApiSource
+
+
+def test_unknown_api_can_be_previewed_and_started_without_model(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("API_MODELS_DIR", str(tmp_path))
+    response = Mock(status_code=200)
+    response.json.return_value = {"id": 1, "title": "Post"}
+    monkeypatch.setattr(api_sources.requests, "get", Mock(return_value=response))
+    preview = api_sources.inspect_api_source(
+        api_sources.InspectApiSourceRequest(url="https://partner.example/posts/1"),
+        current_user={"id": 1},
+        db=None,
+    )
+    assert preview["dataset_id"] is None
+    assert preview["data"] == [{"id": 1, "title": "Post"}]
+
+    response = Mock(status_code=201)
+    response.json.return_value = {"state": "queued"}
+    send = Mock(return_value=response)
+    monkeypatch.setattr(api_sources.requests, "post", send)
+    monkeypatch.setattr(api_sources, "_airflow_auth", lambda: ("test", "test"))
+    source = SimpleNamespace(
+        id=17, dataset_id=None, model_version=None, metadata_info={},
+        url="https://partner.example/posts/1", auth_type="none",
+        credential_ciphertext=None, dashboard_slug=None,
+    )
+    run = api_sources._start_api_run(source)
+    conf = send.call_args.kwargs["json"]["conf"]
+    assert run["dag_run_id"].startswith("portal_api__17__")
+    assert conf["source_id"] == 17
+    assert conf["dataset_id"] is None
+    assert conf["model_version"] is None
 
 
 def test_gx_evidence_is_flattened_and_bounded_for_portal():

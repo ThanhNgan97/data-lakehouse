@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/**
+!lakehouse/
+!lakehouse/api_models/
+!lakehouse/api_models/__init__.py
+backend/.env*
+backend/.venv/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/metadata.db

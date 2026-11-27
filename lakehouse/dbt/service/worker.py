@@ -16,11 +16,11 @@ import trino
 import requests
 
 sys.path[:0] = ["/contract"]
-from dbt_gold_contract import identity, DATASETS, outputs, SQL_VALIDATION_CONTRACT
+from dbt_gold_contract import contract, identity, outputs, SQL_VALIDATION_CONTRACT
 from result_gate import verify_results, verify_sealed_results
 
 TRINO_HOST = os.environ.get("DBT_TRINO_HOST", "trino")
-ROOT = Path("/artifacts")
+ROOT = Path(os.environ.get("DBT_JOB_ARTIFACTS_DIR", "/artifacts"))
 ROOT.mkdir(exist_ok=True)
 POOL = ThreadPoolExecutor(max_workers=1)
 LOCK = RLock()
@@ -46,7 +46,7 @@ def retryable_failure(state, directory):
 
 
 def submit_job(payload):
-    job, ref, _ = identity(payload["dataset"], payload["run_id"])
+    job, ref, _ = identity(payload["dataset"], payload["run_id"], payload.get("model_version"))
     with LOCK:
         directory = ROOT / job
         attempt = 1
@@ -110,7 +110,7 @@ def project_fingerprint():
 
 
 def execute(payload):
-    job, ref, alias = identity(payload["dataset"], payload["run_id"])
+    job, ref, alias = identity(payload["dataset"], payload["run_id"], payload.get("model_version"))
     directory = ROOT / job
     state = {"job_id": job, "ref": ref, "status": "running",
              "attempt": read(job).get("attempt", 1), **payload}
@@ -153,13 +153,11 @@ def execute(payload):
         env = dict(os.environ, DBT_TRINO_HOST=TRINO_HOST, DBT_TARGET_CATALOG=ref,
                    DBT_TARGET_SCHEMA="gold", DBT_TARGET_PATH=str(directory / "target"),
                    DBT_LOG_PATH=str(directory / "logs"))
-        selector = DATASETS[payload["dataset"]][0]
-        learning = payload["dataset"] == "education.learning_outcomes"
-        alias_var = "learning_gold_alias" if learning else "gold_alias"
-        variables = {alias_var: alias}
-        if learning:
-            variables["learning_period_alias"] = outputs(payload["dataset"], payload["run_id"])["learning_outcomes_by_period"]
-        source_key = "silver." + payload["dataset"].split(".")[-1]
+        definition = contract(payload["dataset"], payload.get("model_version"))
+        selector = definition["dbt_selector"]
+        aliases = outputs(payload["dataset"], payload["run_id"], payload.get("model_version"))
+        variables = {variable: aliases[name] for name, variable in definition["dbt"]["outputs"].items()}
+        source_key = ".".join(definition["silver_table"].split(".")[-2:])
         source_response = requests.get(os.environ["NESSIE_API_URL"].rstrip("/") + "/contents/" + source_key,
                                        params={"ref": ref}, timeout=30)
         source_response.raise_for_status()
@@ -174,7 +172,7 @@ def execute(payload):
         if project_fingerprint() != project_hash:
             raise RuntimeError("Project changed during build; start a new run")
         artifact = directory / "target/run_results.json"
-        summary = verify_results(artifact, payload["dataset"])
+        summary = verify_results(artifact, payload["dataset"], payload.get("model_version"))
         response = requests.get(os.environ["NESSIE_API_URL"].rstrip("/") + "/trees/tree/" + ref, timeout=30)
         response.raise_for_status()
         build_hash = response.json()["hash"]
@@ -184,7 +182,7 @@ def execute(payload):
         if source_response.json() != source_before:
             raise RuntimeError("Silver source changed during dbt build/tests")
         candidates = {}
-        for name, candidate_alias in outputs(payload["dataset"], payload["run_id"]).items():
+        for name, candidate_alias in outputs(payload["dataset"], payload["run_id"], payload.get("model_version")).items():
             response = requests.get(os.environ["NESSIE_API_URL"].rstrip("/") + "/contents/gold." + candidate_alias,
                                     params={"ref": ref, "hashOnRef": build_hash}, timeout=30)
             response.raise_for_status()
@@ -236,9 +234,9 @@ class Handler(BaseHTTPRequestHandler):
                 artifact = ROOT / job / "target/run_results.json"
                 if state.get("validation_contract") != SQL_VALIDATION_CONTRACT or state.get("catalog_cleanup_failed"):
                     raise RuntimeError("Unknown or incomplete build contract")
-                verify_sealed_results(artifact, state["dataset"], state["artifact_sha256"])
+                verify_sealed_results(artifact, state["dataset"], state["artifact_sha256"], state.get("model_version"))
             self.respond(200, state)
-        except RuntimeError as exc:
+        except (RuntimeError, ValueError) as exc:
             self.respond(409, {"error": str(exc)})
         except FileNotFoundError:
             self.respond(404, {"error": "Unknown job"})
@@ -251,9 +249,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path != "/jobs" or not 0 < length <= 4096:
                 raise ValueError("Invalid request")
             payload = json.loads(self.rfile.read(length))
-            if set(payload) != {"dataset", "run_id", "expected_head"} or not isinstance(payload["expected_head"], str) or not re.fullmatch(r"[0-9a-f]{8,128}", payload["expected_head"]):
+            if set(payload).difference({"model_version"}) != {"dataset", "run_id", "expected_head"} or not isinstance(payload["expected_head"], str) or not re.fullmatch(r"[0-9a-f]{8,128}", payload["expected_head"]):
                 raise ValueError("Invalid job payload")
-            job, ref, _ = identity(payload["dataset"], payload["run_id"])
+            job, ref, _ = identity(payload["dataset"], payload["run_id"], payload.get("model_version"))
             submit_job(payload)
             self.respond(202, {"job_id": job, "ref": ref, "status": "accepted"})
         except Exception as exc:

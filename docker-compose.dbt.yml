@@ -12,10 +12,13 @@ services:
     command: [python, /service/worker.py]
     volumes:
       - ./lakehouse/dbt/service:/service:ro
-      - ./lakehouse/dbt/api_gold:/project:ro
+      - ${API_DBT_PROJECT_DIR:-./lakehouse/dbt/api_gold}:/project:ro
       - ./lakehouse/spark/dbt_gold_contract.py:/contract/dbt_gold_contract.py:ro
+      - ./lakehouse/api_models:/contract/api_models:ro
+      - ${API_MODELS_DIR:-./lakehouse/api_models/definitions}:/opt/api-models:ro
       - ./.runtime/dbt-integration/jobs:/artifacts
     environment:
+      API_MODELS_DIR: /opt/api-models
       DBT_TRINO_HOST: trino
       DBT_TRINO_PORT: '8080'
       NESSIE_API_URL: http://nessie:19120/api/v1

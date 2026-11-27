@@ -11,8 +11,8 @@ from env_config import S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY, S3_BUCKET_NAME
 
 
 def guard(config, run_id, state):
-    _, ref, _ = identity(config.dataset, run_id)
-    expected = outputs(config.dataset, run_id)
+    _, ref, _ = identity(config.dataset, run_id, config.model_version)
+    expected = outputs(config.dataset, run_id, config.model_version)
     if state["ref"] != ref or {name: entry["alias"] for name, entry in state["outputs"].items()} != expected:
         raise RuntimeError("Metadata guard output identity mismatch")
     source = Path(__file__).parent / "java/GoldMetadataGuard.java"

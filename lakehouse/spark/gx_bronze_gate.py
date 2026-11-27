@@ -80,13 +80,14 @@ def validate_file_bronze(
 
 def validate_bronze_metrics(
     *, dataset_id: str, source_kind: str, run_id: str,
-    artifact_ref: str, metrics: dict[str, Any]
+    artifact_ref: str, metrics: dict[str, Any], contract_version: str | None = None
 ) -> dict[str, Any]:
     route = resolve_route(
         dataset_id=dataset_id,
         data_layer="bronze",
         source_kind=source_kind,
         execution_engine="sql",
+        contract_version=contract_version,
     )
     return execute_bronze_quality_gate(
         {

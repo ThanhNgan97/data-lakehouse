@@ -73,6 +73,7 @@ def resolve_route(
     execution_engine: str,
     config_root: str | Path | None = None,
     as_of: date | None = None,
+    contract_version: str | None = None,
 ) -> GXRoutePlan:
     root = Path(config_root) if config_root is not None else default_config_root()
     contracts = _load(root / "contract_registry.json", "contracts")
@@ -125,6 +126,7 @@ def resolve_route(
         if (
             key[0] == dataset_id
             and key[1] == data_layer
+            and (contract_version is None or key[2] == contract_version)
             and source_kind in sources
             and execution_engine in engines
             and (key[0], key[2]) in effective_contracts

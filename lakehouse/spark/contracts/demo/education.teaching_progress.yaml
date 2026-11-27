@@ -1,0 +1,92 @@
+schema_version: 1.0-demo
+json_schema_path: teaching_progress.schema.json
+bronze_prefix: bronze/api/ctu_ioc/education/teaching_progress/
+record_id_field: record_id
+source_updated_at_field: updated_at
+watermark_strategy: timestamp
+source_delete_field: null
+sample_validation_fields:
+- unit_code
+- course_section_code
+- academic_year
+- semester
+- progress_percent
+source_to_canonical:
+  record_id: ma_ban_ghi
+  unit_code: ma_don_vi
+  unit_name: ten_don_vi
+  course_section_code: ma_lop_hoc_phan
+  academic_year: nam_hoc
+  semester: hoc_ky
+  progress_percent: ty_le_tien_do_giang_day
+  updated_at: thoi_gian_cap_nhat_nguon
+business_key:
+- ma_lop_hoc_phan
+- nam_hoc
+- hoc_ky
+silver_table: lakehouse.silver.teaching_progress
+quarantine_table: lakehouse.silver.teaching_progress_quarantine
+source_api_path: /api/v1/education/teaching-progress
+silver_processor: spark_teaching_progress_to_silver:process_teaching_progress_batch
+dbt_selector: fct_teaching_progress
+gold_table: lakehouse.gold.teaching_progress_metrics
+dataset_id: education.teaching_progress
+model_version: 1.0-demo
+fields:
+- name: record_id
+  type: string
+  nullable: false
+- name: unit_code
+  type: string
+  nullable: false
+- name: unit_name
+  type: string
+  nullable: false
+- name: course_section_code
+  type: string
+  nullable: false
+- name: academic_year
+  type: string
+  nullable: false
+- name: semester
+  type: integer
+  nullable: false
+- name: progress_percent
+  type: double
+  nullable: false
+- name: updated_at
+  type: timestamp
+  nullable: false
+dashboard_slug: ctu-ioc-teaching-progress
+dbt:
+  outputs:
+    teaching_progress_metrics: gold_alias
+  expected_models:
+  - fct_teaching_progress
+  expected_tests:
+  - not_null_fct_teaching_progress__gold_updated_at
+  - not_null_fct_teaching_progress_hoc_ky
+  - not_null_fct_teaching_progress_ma_lop_hoc_phan
+  - not_null_fct_teaching_progress_nam_hoc
+  - not_null_fct_teaching_progress_source_batch_id
+  - not_null_fct_teaching_progress_source_record_checksum
+  - not_null_fct_teaching_progress_source_record_id
+  - not_null_fct_teaching_progress_source_updated_at
+  - not_null_fct_teaching_progress_ty_le_tien_do_giang_day
+  - teaching_progress_grain
+  - teaching_progress_lineage
+  - teaching_progress_monitor_count
+  - teaching_progress_range
+  - teaching_progress_reconciliation
+  - teaching_progress_schema
+  generic_tests:
+  - not_null_fct_teaching_progress__gold_updated_at
+  - not_null_fct_teaching_progress_hoc_ky
+  - not_null_fct_teaching_progress_ma_lop_hoc_phan
+  - not_null_fct_teaching_progress_nam_hoc
+  - not_null_fct_teaching_progress_source_batch_id
+  - not_null_fct_teaching_progress_source_record_checksum
+  - not_null_fct_teaching_progress_source_record_id
+  - not_null_fct_teaching_progress_source_updated_at
+  - not_null_fct_teaching_progress_ty_le_tien_do_giang_day
+gx_contract_version: 1.0.0

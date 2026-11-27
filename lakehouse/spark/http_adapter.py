@@ -240,9 +240,16 @@ class HttpAdapter:
             "without a result"
         )
 
+    def fetch_once(self):
+        headers = {"Accept": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return self._request_json(Request(self.api_url, headers=headers, method="GET"))
+
     def fetch(
         self,
         *,
+        normalize_payload: Callable[[Any], dict[str, Any]] | None = None,
         validate_payload: PayloadValidator | None = None,
         record_id_field: str | None = None,
         consistency_fields: tuple[str, ...] = (),
@@ -362,6 +369,8 @@ class HttpAdapter:
                 request
             )
 
+            if normalize_payload:
+                payload = normalize_payload(payload)
             if not isinstance(
                 payload,
                 dict,

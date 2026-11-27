@@ -1,4 +1,4 @@
-import ast
+import yaml
 import json
 from copy import deepcopy
 from datetime import datetime
@@ -37,11 +37,9 @@ SCHEMA = (
     / "teaching_progress.schema.json"
 )
 
-REGISTRY = (
-    ROOT
-    / "lakehouse"
-    / "spark"
-    / "api_dataset_registry.py"
+MODEL_FILE = (
+    Path(__file__).resolve().parents[1] / "lakehouse" / "spark" / "contracts" / "demo"
+    / "education.teaching_progress.yaml"
 )
 
 INGESTION = (
@@ -78,37 +76,6 @@ EXPECTED_MAPPING = {
     "progress_percent": "ty_le_tien_do_giang_day",
     "updated_at": "thoi_gian_cap_nhat_nguon",
 }
-
-
-def _literal_assignment(path: Path, name: str):
-    tree = ast.parse(
-        path.read_text(encoding="utf-8")
-    )
-
-    for node in tree.body:
-        if not isinstance(
-            node,
-            (ast.Assign, ast.AnnAssign),
-        ):
-            continue
-
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-            value = node.value
-        else:
-            targets = [node.target]
-            value = node.value
-
-        for target in targets:
-            if (
-                isinstance(target, ast.Name)
-                and target.id == name
-            ):
-                return ast.literal_eval(value)
-
-    raise AssertionError(
-        f"{name} not found in {path}"
-    )
 
 
 def _load_source_payload():
@@ -234,14 +201,8 @@ def test_record_id_and_business_key_are_unique():
 
 
 def test_registry_literals_match_frozen_demo_contract():
-    source_fields = _literal_assignment(
-        REGISTRY,
-        "TEACHING_PROGRESS_FIELDS",
-    )
-    mapping = _literal_assignment(
-        REGISTRY,
-        "TEACHING_PROGRESS_SOURCE_TO_CANONICAL",
-    )
+    source_fields = tuple(field["name"] for field in yaml.safe_load(MODEL_FILE.read_text(encoding="utf-8"))["fields"])
+    mapping = yaml.safe_load(MODEL_FILE.read_text(encoding="utf-8"))["source_to_canonical"]
 
     assert source_fields == EXPECTED_SOURCE_FIELDS
     assert mapping == EXPECTED_MAPPING

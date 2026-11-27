@@ -13,6 +13,8 @@ import hashlib
 import importlib
 import json
 import os
+import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib import request
@@ -23,7 +25,8 @@ from api_dataset_registry import (
     ApiDatasetConfig,
     get_dataset_config,
 )
-from api_ingestion import METADATA_COLUMNS
+from api_ingestion import METADATA_COLUMNS, fetch_http_api_payload, validate_contract
+from api_source_ingestion import fetch_source
 from incremental_ingestion import (
     STATUS_COMMITTED,
     STATUS_NO_CHANGE,
@@ -78,7 +81,7 @@ def require_orchestration_config(
     """Return a registered dataset that is ready for Day 7.5 routing."""
     config = get_dataset_config(dataset_id)
 
-    if not config.orchestration_ready:
+    if not config.orchestration_ready and not config.model_version:
         raise ValueError(
             f"Dataset '{dataset_id}' is registered but "
             "missing orchestration metadata"
@@ -99,10 +102,14 @@ def source_api_url(
         or DEFAULT_API_BASE_URL
     ).rstrip("/")
 
-    return base_url + str(config.source_api_path)
+    if not config.source_api_path:
+        raise ValueError("SOURCE_API_URL is required for this model")
+    return base_url + config.source_api_path
 
 
 def _api_key() -> str | None:
+    if os.getenv("SOURCE_PROFILE_ID"):
+        return os.getenv("SOURCE_API_KEY") or None
     return (
         os.getenv("SOURCE_API_KEY")
         or os.getenv("CTU_IOC_API_KEY")
@@ -179,10 +186,31 @@ def _checkpoint_payload(state) -> str:
     )
 
 
+def _checkpoint_store(source_id=None):
+    source_id = source_id or os.getenv("SOURCE_CHECKPOINT_ID")
+    if not source_id:
+        return OzoneCheckpointStore()
+    return OzoneCheckpointStore(prefix=f"metadata/api_ingestion_checkpoints/source_id={int(source_id)}")
+
+
+def _fetch_configured_payload(api_url, *, dataset, api_key, updated_after, options, **kwargs):
+    config = get_dataset_config(dataset)
+    if not options:
+        return fetch_http_api_payload(
+            api_url, dataset=dataset, api_key=api_key, updated_after=updated_after, **kwargs
+        )
+    payload = fetch_source(api_url, api_key, options, model=config, updated_after=updated_after)
+    validate_contract(payload, config)
+    ids = [row[config.record_id_field] for row in payload["data"]]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate API record identifiers")
+    return payload
+
+
 def _latest_committed_batch_id(
     dataset_id: str,
 ) -> str:
-    state = OzoneCheckpointStore().load(
+    state = _checkpoint_store().load(
         dataset_id
     )
 
@@ -203,14 +231,18 @@ def command_api_preflight(
     run_id: str,
     *,
     source_url_override: str = "",
-    source_api_key_override: str = "",
+    source_api_key_override: str | None = None,
+    source_options: dict | None = None,
+    source_checkpoint_id: int | None = None,
 ):
     url = source_url_override or source_api_url(config)
 
     result = fetch_incremental_payload(
         url,
         dataset=config.dataset,
-        api_key=source_api_key_override or _api_key(),
+        api_key=_api_key() if source_api_key_override is None else source_api_key_override,
+        **({"checkpoint_store": _checkpoint_store(source_checkpoint_id)} if source_checkpoint_id else {}),
+        **({"fetch_payload": partial(_fetch_configured_payload, options=source_options)} if source_options else {}),
         page_limit=500,
         timeout_seconds=30,
     )
@@ -256,6 +288,8 @@ def command_ingest_bronze(
     spark = get_spark_session()
     spark.sparkContext.setLogLevel("WARN")
 
+    options = json.loads(os.getenv("SOURCE_OPTIONS", "{}"))
+    source_id = os.getenv("SOURCE_CHECKPOINT_ID")
     try:
         result = run_incremental_ingestion(
             spark,
@@ -264,6 +298,9 @@ def command_ingest_bronze(
             api_key=_api_key(),
             page_limit=500,
             timeout_seconds=30,
+            **({"checkpoint_store": _checkpoint_store(source_id),
+                "batch_id": deterministic_batch_id(f"{config.dataset}:{source_id}", run_id)} if source_id else {}),
+            **({"fetch_payload": partial(_fetch_configured_payload, options=options)} if options else {}),
         )
 
         print(f"DATASET_ID={config.dataset}")
@@ -418,6 +455,7 @@ def command_validate_bronze(
         source_kind="api",
         run_id=run_id,
         artifact_ref=f"s3://{S3_BUCKET_NAME}/{object_key}",
+        contract_version=config.gx_contract_version,
         metrics={
             "readable": True,
             "row_count": row_count,
@@ -743,7 +781,7 @@ def command_trino_smoke_test(
 ) -> None:
     from dbt_gold_contract import outputs, require_config
     require_config(config)
-    for name in outputs(config.dataset, run_id):
+    for name in outputs(config.dataset, run_id, config.model_version):
         gold_table = "lakehouse.gold." + name
         row_count = _trino_scalar_count(f"SELECT count(*) FROM {gold_table}")
         if row_count <= 0:
@@ -791,6 +829,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["ingest-unregistered"]:
+        from api_source_ingestion import ingest_unregistered
+
+        ingest_unregistered()
+        return
     args = build_parser().parse_args()
 
     config = require_orchestration_config(

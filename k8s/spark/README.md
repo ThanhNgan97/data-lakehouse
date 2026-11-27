@@ -12,11 +12,36 @@ and S3A JARs used by `spark.Dockerfile`:
 
 ```powershell
 docker compose build airflow-webserver
-docker build -f spark.Dockerfile `
-  -t tdang2202/cusc-datalakehouse:spark-3.5.0-v3 `
-  lakehouse/spark
-docker push tdang2202/cusc-datalakehouse:spark-3.5.0-v3
+$apiSparkImage = "your-registry.example/lakehouse-spark:api-models"
+docker build -f spark.Dockerfile -t $apiSparkImage .
+docker push $apiSparkImage
 ```
+
+## Deploy API models
+
+- Set `API_SPARK_IMAGE` to the image just published. Rebuild the backend and
+  frontend and recreate both Airflow services with the updated Compose file.
+  Enable the `api_dataset_pipeline` DAG if it was paused on the server.
+- Set `API_MODELS_DIR` to the directory containing your versioned model YAML
+  and its referenced JSON Schema files. Compose mounts the directory read-only.
+  Populate the Spark driver mount with the same files:
+
+  ```bash
+  kubectl -n lakehouse-spark create configmap lakehouse-api-models \
+    --from-file="$API_MODELS_DIR" --dry-run=client -o yaml | kubectl apply -f -
+  ```
+
+- A deployment without models can use the empty default directory and omit the
+  ConfigMap. Such sources can be saved and synced via Airflow directly to
+  Bronze. To run the education demo, explicitly set `API_MODELS_DIR` to
+  `./lakehouse/spark/contracts/demo`.
+- For a model with Silver or Gold, deploy its Silver processor and register its
+  dataset in the GX registries mounted from `API_GX_CONFIG_DIR`. Set
+  `gx_contract_version` to the GX route version to use for that dataset.
+  For Gold, supply the declared selector, output aliases and models/tests in
+  the dbt project mounted from `API_DBT_PROJECT_DIR` and start the dbt worker
+  with `docker-compose.dbt.yml`. Treat each
+  published model version as immutable and add a version for changes.
 
 ## Create runtime secrets
 

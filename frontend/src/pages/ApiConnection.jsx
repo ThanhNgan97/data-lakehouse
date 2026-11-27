@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  ChevronDown,
   Clock3,
   Code2,
   Database,
@@ -35,6 +34,7 @@ const AIRFLOW_ORIGIN = import.meta.env.VITE_AIRFLOW_URL || "http://localhost:808
 const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/api_dataset_pipeline/grid`;
 const SUPERSET_ORIGIN = import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+const sourceFieldClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 const PIPELINE_STEPS = [
   { label: "API Ingestion", tasks: ["api_preflight", "ingest_bronze"] },
   { label: "Silver Candidate", tasks: ["validate_bronze", "process_silver"] },
@@ -72,9 +72,9 @@ function SectionCard({ children, className = "" }) {
   );
 }
 
-function FieldLabel({ children, required = false }) {
+function FieldLabel({ children, htmlFor, required = false }) {
   return (
-    <label className="mb-2 block text-sm font-bold text-slate-700">
+    <label htmlFor={htmlFor} className="mb-2 block text-sm font-bold text-slate-700">
       {children}{required && <span className="ml-1 text-rose-500">*</span>}
     </label>
   );
@@ -104,7 +104,6 @@ export default function ApiConnection() {
     error: "",
   });
   const [models, setModels] = useState([]);
-  const [paginationOpen, setPaginationOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("history");
   const [dashboardRevision, setDashboardRevision] = useState(0);
   const [pipeline, setPipeline] = useState({ runId: "", state: "idle", tasks: [], gxValidations: [], silverPublication: null, error: "" });
@@ -523,14 +522,16 @@ export default function ApiConnection() {
                 </div>
 
                 <div>
-                  <FieldLabel required>Dataset ID</FieldLabel>
+                  <FieldLabel htmlFor="api-source-model">Model dữ liệu <span className="float-right font-normal text-slate-500">Không bắt buộc</span></FieldLabel>
                   <select
+                    id="api-source-model"
+                    aria-describedby="api-source-model-hint"
                     value={form.datasetId ? JSON.stringify([form.datasetId, form.modelVersion]) : ""}
                     onChange={(event) => {
                       const [datasetId, modelVersion] = event.target.value ? JSON.parse(event.target.value) : ["", ""];
                       setForm((current) => ({ ...current, datasetId, modelVersion }));
                     }}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                    className={sourceFieldClass}
                   >
                     <option value="">Chưa gắn model</option>
                     {models.map(({ dataset_id, model_version }) => (
@@ -539,19 +540,32 @@ export default function ApiConnection() {
                       </option>
                     ))}
                   </select>
-                  <label className="block text-sm">Đường dẫn bản ghi
-                    <input className="w-full rounded-lg border px-3 py-2" value={form.recordsPath || ""} placeholder="result.items" onChange={(event) => updateForm("recordsPath", event.target.value)} />
-                  </label>
-                  <label className="block text-sm">Phân trang
-                    <select className="w-full rounded-lg border px-3 py-2" value={form.paginationMode || ""} onChange={(event) => updateForm("paginationMode", event.target.value)}>
-                      <option value="">Mặc định</option><option value="none">Một trang</option><option value="cursor">Cursor</option><option value="page">Page</option><option value="offset">Offset</option>
-                    </select>
-                  </label>
-                  {form.datasetId && <label className="block text-sm">Ánh xạ trường nguồn sang trường chuẩn (JSON)
-                    <input className="w-full rounded-lg border px-3 py-2" value={form.fieldMapping || ""} onChange={(event) => updateForm("fieldMapping", event.target.value)} />
-                  </label>}
-                  <p className="mt-1.5 text-xs text-slate-400">Dataset ID được đọc từ phản hồi API và truyền vào api_dataset_pipeline.</p>
+                  <p id="api-source-model-hint" className="mt-1.5 text-xs text-slate-500">Nếu chưa gắn model, dữ liệu được đồng bộ đến Bronze và chưa qua kiểm tra theo hợp đồng.</p>
                 </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <FieldLabel htmlFor="api-source-records-path">Đường dẫn bản ghi</FieldLabel>
+                    <input id="api-source-records-path" aria-describedby="api-source-records-hint" className={sourceFieldClass} value={form.recordsPath || ""} placeholder="result.items" onChange={(event) => updateForm("recordsPath", event.target.value)} />
+                    <p id="api-source-records-hint" className="mt-1.5 text-xs text-slate-500">Điền khi danh sách bản ghi nằm trong một trường JSON lồng nhau.</p>
+                  </div>
+                  <div className="min-w-0">
+                    <FieldLabel htmlFor="api-source-pagination">Phân trang</FieldLabel>
+                    <select id="api-source-pagination" className={sourceFieldClass} value={form.paginationMode || ""} onChange={(event) => updateForm("paginationMode", event.target.value)}>
+                      <option value="">Mặc định</option>
+                      <option value="none">Một trang</option>
+                      <option value="cursor">Cursor</option>
+                      <option value="page">Theo số trang</option>
+                      <option value="offset">Offset</option>
+                    </select>
+                  </div>
+                </div>
+                {form.datasetId && (
+                  <div>
+                    <FieldLabel htmlFor="api-source-field-mapping">Ánh xạ trường (JSON)</FieldLabel>
+                    <textarea id="api-source-field-mapping" rows={3} className={`${sourceFieldClass} font-mono`} value={form.fieldMapping || ""} placeholder={'{"studentId": "student_id"}'} onChange={(event) => updateForm("fieldMapping", event.target.value)} />
+                  </div>
+                )}
 
                 <div>
                   <FieldLabel required>Địa chỉ API (URL)</FieldLabel>
@@ -583,14 +597,6 @@ export default function ApiConnection() {
                       <Settings2 size={16} />{selectedSource?.credentialConfigured ? "Xác thực lại" : "Cấu hình xác thực"}
                     </button>
                   </div>
-                </div>
-
-                <div className="overflow-hidden rounded-xl border border-slate-200 transition hover:border-blue-200">
-                  <button type="button" onClick={() => setPaginationOpen((current) => !current)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-bold transition hover:bg-slate-50">
-                    <span className="flex items-center gap-2"><Settings2 size={17} className="text-blue-600" />Cách lấy dữ liệu &amp; Phân trang</span>
-                    <ChevronDown size={17} className={`transition ${paginationOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {paginationOpen && <div className="border-t border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">Chọn kiểu phân trang theo phản hồi của API nguồn.</div>}
                 </div>
 
                 {saveState.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{saveState.error}</p>}

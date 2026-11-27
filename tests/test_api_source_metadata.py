@@ -56,6 +56,7 @@ def test_unknown_api_can_be_previewed_and_started_without_model(monkeypatch, tmp
     conf = send.call_args.kwargs["json"]["conf"]
     assert run["dag_run_id"].startswith("portal_api__17__")
     assert conf["source_id"] == 17
+    assert conf["source_kind"] == "api"
     assert conf["dataset_id"] is None
     assert conf["model_version"] is None
 

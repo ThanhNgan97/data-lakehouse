@@ -31,20 +31,20 @@ import UserTopNavigation from "../components/UserTopNavigation";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 const AIRFLOW_ORIGIN = import.meta.env.VITE_AIRFLOW_URL || "http://localhost:8080";
-const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/api_dataset_pipeline/grid`;
+const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/universal_lakehouse_pipeline/grid`;
 const SUPERSET_ORIGIN = import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const sourceFieldClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 const PIPELINE_STEPS = [
-  { label: "API Ingestion", tasks: ["api_preflight", "ingest_bronze"] },
-  { label: "Silver Candidate", tasks: ["validate_bronze", "process_silver"] },
-  { label: "GX Silver", tasks: ["gx_validate_silver"] },
-  { label: "Silver Publish", tasks: ["publish_silver_candidate", "validate_silver"] },
-  { label: "dbt Gold Build", tasks: ["prepare_gold", "process_gold", "validate_gold"] },
-  { label: "GX Gold Candidate", tasks: ["gx_validate_gold"] },
-  { label: "Candidate Reconciliation", tasks: ["gx_reconcile_silver_gold"] },
-  { label: "Gold Publish", tasks: ["publish_gold"] },
-  { label: "Trino Ready", tasks: ["trino_smoke_test"] },
+  { label: "API Ingestion", tasks: ["api_flow.api_preflight", "api_flow.ingest_bronze"] },
+  { label: "Silver Candidate", tasks: ["api_flow.gx_validate_bronze", "api_flow.prepare_silver_candidate"] },
+  { label: "GX Silver", tasks: ["api_flow.gx_validate_silver"] },
+  { label: "Silver Publish", tasks: ["api_flow.publish_silver_candidate", "api_flow.validate_published_silver"] },
+  { label: "dbt Gold Build", tasks: ["api_gold.prepare_candidate", "api_gold.build_candidate", "api_gold.validate_candidate"] },
+  { label: "GX Gold Candidate", tasks: ["api_gold.gx_validate"] },
+  { label: "Candidate Reconciliation", tasks: ["api_gold.gx_reconcile"] },
+  { label: "Gold Publish", tasks: ["api_gold.publish"] },
+  { label: "Trino Ready", tasks: ["join_and_smoke_test"] },
 ];
 const normalizeSource = (source) => ({
   id: source.id,
@@ -474,7 +474,7 @@ export default function ApiConnection() {
         runId: "",
         state: "failed",
         tasks: [],
-        error: error.response?.data?.detail || "Không thể khởi chạy API Dataset Pipeline.",
+        error: error.response?.data?.detail || "Không thể khởi chạy Đồng bộ API.",
       });
     }
   }
@@ -680,17 +680,17 @@ export default function ApiConnection() {
               {[{ icon: Save, label: "API profile", value: "Đã lưu vào hệ thống" }, { icon: CheckCircle2, label: "Xác thực", value: selectedSource.authType === "none" ? "Không yêu cầu" : selectedSource.credentialConfigured ? "Đã cấu hình" : "Cần xác thực lại" }, { icon: Settings2, label: "Dataset ID", value: selectedSource.datasetId }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border border-slate-200 p-4 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 flex items-center gap-2 break-all text-sm font-bold"><Icon size={16} className="shrink-0 text-blue-700" />{value}</p></div>)}
             </div>
             <div className={`mt-4 rounded-xl border p-4 text-sm ${pipeline.state === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : pipeline.state === "failed" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-blue-100 bg-blue-50 text-blue-800"}`}>
-              <strong>API Dataset Pipeline:</strong>{" "}
-              {pipeline.state === "idle" && "Sẵn sàng chạy luồng api_dataset_pipeline."}
+              <strong>Đồng bộ API:</strong>{" "}
+              {pipeline.state === "idle" && "Sẵn sàng chạy luồng universal_lakehouse_pipeline."}
               {pipeline.state === "starting" && "Đang gửi yêu cầu khởi chạy đến Airflow..."}
               {["queued", "running"].includes(pipeline.state) && `Đang xử lý ${selectedSource?.name}.`}
               {pipeline.state === "success" && (selectedSource.datasetId ? "Pipeline đã hoàn thành thành công." : "Đã xử lý Bronze, chưa xác thực theo hợp đồng.")}
               {pipeline.state === "failed" && (pipeline.error || "Pipeline thực thi thất bại.")}
               {pipeline.runId && <span className="mt-1 block break-all font-mono text-xs opacity-75">Run ID: {pipeline.runId}</span>}
             </div>
-            <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2"><h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Tiến trình đồng bộ</h3><p className="font-data text-[11px] text-slate-500">Orchestrator: Airflow · DAG: api_dataset_pipeline</p></div>
+            <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2"><h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Tiến trình đồng bộ</h3><p className="font-data text-[11px] text-slate-500">Orchestrator: Airflow · DAG: universal_lakehouse_pipeline</p></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
-              {(selectedSource.datasetId ? PIPELINE_STEPS : [{ label: "Ghi Bronze", tasks: ["ingest_unregistered"] }]).map((step, index) => {
+              {(selectedSource.datasetId ? PIPELINE_STEPS : [{ label: "Ghi Bronze", tasks: ["api_flow.ingest_unregistered"] }]).map((step, index) => {
                 const state = pipelineTaskState(step);
                 const stateLabel = { waiting: "Sẵn sàng", running: "Đang chạy", success: "Hoàn thành", skipped: "Không có dữ liệu mới", failed: "Thất bại" }[state];
                 const stateClass = { waiting: "bg-slate-100 text-slate-500", running: "bg-blue-100 text-blue-700", success: "bg-emerald-100 text-emerald-700", skipped: "bg-amber-100 text-amber-700", failed: "bg-rose-100 text-rose-700" }[state];

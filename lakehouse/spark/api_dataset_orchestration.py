@@ -236,6 +236,8 @@ def command_api_preflight(
     source_checkpoint_id: int | None = None,
 ):
     url = source_url_override or source_api_url(config)
+    source_options = source_options or json.loads(os.getenv("SOURCE_OPTIONS", "{}"))
+    source_checkpoint_id = source_checkpoint_id or os.getenv("SOURCE_CHECKPOINT_ID")
 
     result = fetch_incremental_payload(
         url,

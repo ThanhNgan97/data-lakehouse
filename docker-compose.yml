@@ -690,7 +690,7 @@ services:
       TRINO_PORT: '8080'
       AIRFLOW_WEBSERVER_URL: http://airflow-webserver:8080
       AIRFLOW_FILE_DAG_ID: universal_lakehouse_pipeline
-      AIRFLOW_API_DAG_ID: api_dataset_pipeline
+      AIRFLOW_API_DAG_ID: universal_lakehouse_pipeline
       API_MODELS_DIR: /opt/api-models
       AIRFLOW_API_USERNAME: ${AIRFLOW_API_USERNAME:-airflow}
       AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}

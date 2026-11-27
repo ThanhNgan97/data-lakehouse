@@ -139,7 +139,13 @@ def _bounded_gx_evidence(task_id: str, layer: str, value: dict[str, Any]):
 def _gx_evidence_for_run(airflow_base: str, tasks: list[dict[str, Any]]):
     task_states = {item.get("task_id"): item.get("state") for item in tasks}
     evidence = []
-    for task_id, layer in GX_API_TASKS:
+    task_names = (
+        (("api_flow.gx_validate_silver", "Silver"), ("api_gold.gx_validate", "Gold"),
+         ("api_gold.gx_reconcile", "Reconciliation"))
+        if any(task_id and task_id.startswith("api_flow.") for task_id in task_states)
+        else GX_API_TASKS
+    )
+    for task_id, layer in task_names:
         response = requests.get(
             f"{airflow_base}/taskInstances/{task_id}/xcomEntries/return_value",
             auth=_airflow_auth(),
@@ -167,7 +173,11 @@ def _gx_evidence_for_run(airflow_base: str, tasks: list[dict[str, Any]]):
 
 
 def _silver_publication_evidence(airflow_base: str, tasks: list[dict[str, Any]]):
-    task_id = "publish_silver_candidate"
+    task_id = (
+        "api_flow.publish_silver_candidate"
+        if any(item.get("task_id") == "api_flow.publish_silver_candidate" for item in tasks)
+        else "publish_silver_candidate"
+    )
     response = requests.get(
         f"{airflow_base}/taskInstances/{task_id}/xcomEntries/return_value",
         auth=_airflow_auth(),
@@ -681,6 +691,7 @@ def _start_api_run(source: ApiSource, token: str | None = None):
                     "dataset_id": dataset_id,
                     "model_version": version,
                     "source_id": source.id,
+                    "source_kind": "api",
                     "source_checkpoint_id": None if source_options.get("legacy_checkpoint") else source.id,
                     "source_options": options,
                     "source_api_url": _airflow_source_url(source.url),
@@ -770,15 +781,17 @@ def get_api_dataset_pipeline_status(
             ]
 
         run = run_response.json()
+        conf = run.get("conf") or {}
+        unregistered = conf.get("source_id") and not conf.get("dataset_id")
         try:
-            gx_validations = [] if run.get("conf", {}).get("source_id") and not run["conf"].get("dataset_id") else _gx_evidence_for_run(airflow_base, tasks)
+            gx_validations = [] if unregistered else _gx_evidence_for_run(airflow_base, tasks)
         except requests.RequestException:
             gx_validations = [
                 {"task_id": task_id, "layer": layer, "status": "RESULT_UNAVAILABLE"}
                 for task_id, layer in GX_API_TASKS
             ]
         try:
-            silver_publication = _silver_publication_evidence(airflow_base, tasks)
+            silver_publication = None if unregistered else _silver_publication_evidence(airflow_base, tasks)
         except requests.RequestException:
             silver_publication = {
                 "task_id": "publish_silver_candidate",

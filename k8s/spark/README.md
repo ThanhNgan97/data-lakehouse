@@ -21,7 +21,7 @@ docker push $apiSparkImage
 
 - Set `API_SPARK_IMAGE` to the image just published. Rebuild the backend and
   frontend and recreate both Airflow services with the updated Compose file.
-  Enable the `api_dataset_pipeline` DAG if it was paused on the server.
+  Enable the `universal_lakehouse_pipeline` DAG if it was paused on the server.
 - Set `API_MODELS_DIR` to the directory containing your versioned model YAML
   and its referenced JSON Schema files. Compose mounts the directory read-only.
   Populate the Spark driver mount with the same files:

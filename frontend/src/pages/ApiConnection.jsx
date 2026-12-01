@@ -29,10 +29,18 @@ import {
 } from "lucide-react";
 import UserTopNavigation from "../components/UserTopNavigation";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
-const AIRFLOW_ORIGIN = import.meta.env.VITE_AIRFLOW_URL || "http://localhost:8080";
+function serviceBaseUrl(configuredUrl, fallback) {
+  const url = new URL(configuredUrl || fallback, window.location.origin);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    url.hostname = window.location.hostname;
+  }
+  return url.href.replace(/\/$/, "");
+}
+
+const API_URL = import.meta.env.DEV ? "/api" : serviceBaseUrl(import.meta.env.VITE_API_URL, "/api");
+const AIRFLOW_ORIGIN = serviceBaseUrl(import.meta.env.VITE_AIRFLOW_URL, "http://localhost:8080");
 const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/universal_lakehouse_pipeline/grid`;
-const SUPERSET_ORIGIN = import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
+const SUPERSET_ORIGIN = serviceBaseUrl(import.meta.env.VITE_SUPERSET_URL, "http://localhost:8088");
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const sourceFieldClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 const PIPELINE_STEPS = [

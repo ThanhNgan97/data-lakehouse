@@ -45,7 +45,11 @@ const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token
 const sourceFieldClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 const PIPELINE_STEPS = [
   { label: "API Ingestion", tasks: ["api_flow.api_preflight", "api_flow.ingest_bronze"] },
-  { label: "Silver Candidate", tasks: ["api_flow.gx_validate_bronze", "api_flow.prepare_silver_candidate"] },
+  {
+    label: "Silver Candidate",
+    tasks: ["api_flow.gx_validate_bronze"],
+    alternatives: ["api_flow.prepare_silver_candidate", "api_flow.prepare_silver_candidate_spark"],
+  },
   { label: "GX Silver", tasks: ["api_flow.gx_validate_silver"] },
   { label: "Silver Publish", tasks: ["api_flow.publish_silver_candidate", "api_flow.validate_published_silver"] },
   { label: "dbt Gold Build", tasks: ["api_gold.prepare_candidate", "api_gold.build_candidate", "api_gold.validate_candidate"] },
@@ -489,6 +493,10 @@ export default function ApiConnection() {
 
   function pipelineTaskState(step) {
     const matches = pipeline.tasks.filter((task) => step.tasks.includes(task.task_id));
+    const alternatives = pipeline.tasks.filter((task) => step.alternatives?.includes(task.task_id));
+    const activeAlternative = alternatives.find((task) => task.state && task.state !== "skipped");
+    if (activeAlternative) matches.push(activeAlternative);
+    else if (alternatives.length && alternatives.every((task) => task.state === "skipped")) matches.push(alternatives[0]);
     if (matches.some((task) => ["failed", "upstream_failed"].includes(task.state))) return "failed";
     if (matches.some((task) => ["running", "queued", "scheduled"].includes(task.state))) return "running";
     if (matches.length && matches.every((task) => ["success", "skipped"].includes(task.state)) && matches.some((task) => task.state === "skipped")) return "skipped";

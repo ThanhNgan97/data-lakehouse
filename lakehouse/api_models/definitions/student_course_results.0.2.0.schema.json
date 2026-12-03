@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Student course results CSV snapshot API",
+  "type": "object",
+  "required": [
+    "source_system",
+    "dataset",
+    "schema_version",
+    "generated_at",
+    "data"
+  ],
+  "properties": {
+    "source_system": {
+      "type": "string"
+    },
+    "dataset": {
+      "const": "education.student_course_results"
+    },
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MASV",
+          "F_MAMH",
+          "F_MANH",
+          "F_DIEMBT",
+          "F_TO",
+          "F_DIEM1",
+          "F_DIEM2",
+          "F_DIEMTL",
+          "F_LOCKDM",
+          "F_APPEND",
+          "F_DIEML3",
+          "F_MAMHBT",
+          "F_MANHBT",
+          "F_DIEM",
+          "F_MANG",
+          "F_FLAG",
+          "F_KTRA1",
+          "F_KTRA2",
+          "F_MALP",
+          "F_LIET",
+          "F_DIEMTP1",
+          "F_DIEMTP2",
+          "F_FLAGNG",
+          "F_DIEMPL1",
+          "F_DIEMPL2",
+          "F_PHACH",
+          "F_PHACH2",
+          "F_XETTN",
+          "F_DIEM4",
+          "F_DIEMCHU",
+          "F_TICHLUY",
+          "F_TICHLUY1",
+          "F_CTDT",
+          "F_MHBB",
+          "F_CTDT2",
+          "F_MHBB2",
+          "F_TICHLUY2",
+          "F_TICHLUYTAM",
+          "F_TICHLUY1TAM",
+          "F_TICHLUYCU",
+          "F_NODE",
+          "F_KHOANHAPDIEM",
+          "F_VPQC",
+          "F_DIEMCDR2",
+          "F_NAM_HOC",
+          "F_HOC_KY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MASV": {
+            "type": "string"
+          },
+          "F_MAMH": {
+            "type": "string"
+          },
+          "F_MANH": {
+            "type": "string"
+          },
+          "F_DIEMBT": {
+            "type": "string"
+          },
+          "F_TO": {
+            "type": "string"
+          },
+          "F_DIEM1": {
+            "type": "string"
+          },
+          "F_DIEM2": {
+            "type": "string"
+          },
+          "F_DIEMTL": {
+            "type": "string"
+          },
+          "F_LOCKDM": {
+            "type": "string"
+          },
+          "F_APPEND": {
+            "type": "string"
+          },
+          "F_DIEML3": {
+            "type": "string"
+          },
+          "F_MAMHBT": {
+            "type": "string"
+          },
+          "F_MANHBT": {
+            "type": "string"
+          },
+          "F_DIEM": {
+            "type": "string"
+          },
+          "F_MANG": {
+            "type": "string"
+          },
+          "F_FLAG": {
+            "type": "string"
+          },
+          "F_KTRA1": {
+            "type": "string"
+          },
+          "F_KTRA2": {
+            "type": "string"
+          },
+          "F_MALP": {
+            "type": "string"
+          },
+          "F_LIET": {
+            "type": "string"
+          },
+          "F_DIEMTP1": {
+            "type": "string"
+          },
+          "F_DIEMTP2": {
+            "type": "string"
+          },
+          "F_FLAGNG": {
+            "type": "string"
+          },
+          "F_DIEMPL1": {
+            "type": "string"
+          },
+          "F_DIEMPL2": {
+            "type": "string"
+          },
+          "F_PHACH": {
+            "type": "string"
+          },
+          "F_PHACH2": {
+            "type": "string"
+          },
+          "F_XETTN": {
+            "type": "string"
+          },
+          "F_DIEM4": {
+            "type": "string"
+          },
+          "F_DIEMCHU": {
+            "type": "string"
+          },
+          "F_TICHLUY": {
+            "type": "string"
+          },
+          "F_TICHLUY1": {
+            "type": "string"
+          },
+          "F_CTDT": {
+            "type": "string"
+          },
+          "F_MHBB": {
+            "type": "string"
+          },
+          "F_CTDT2": {
+            "type": "string"
+          },
+          "F_MHBB2": {
+            "type": "string"
+          },
+          "F_TICHLUY2": {
+            "type": "string"
+          },
+          "F_TICHLUYTAM": {
+            "type": "string"
+          },
+          "F_TICHLUY1TAM": {
+            "type": "string"
+          },
+          "F_TICHLUYCU": {
+            "type": "string"
+          },
+          "F_NODE": {
+            "type": "string"
+          },
+          "F_KHOANHAPDIEM": {
+            "type": "string"
+          },
+          "F_VPQC": {
+            "type": "string"
+          },
+          "F_DIEMCDR2": {
+            "type": "string"
+          },
+          "F_NAM_HOC": {
+            "type": "string"
+          },
+          "F_HOC_KY": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

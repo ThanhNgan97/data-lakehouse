@@ -1,5 +1,53 @@
 {
   "suites": [
+  {
+    "name": "student_course_results_bronze",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/bronze/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_silver",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/silver/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_gold",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/gold/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_reconciliation",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/reconciliation/1.0.0.sql.json"
+    }
+  },
     {
       "name": "teaching_progress_bronze_technical",
       "version": "1.0.0",

@@ -414,6 +414,12 @@ def api_stage_enabled(stage_field, **context):
     return bool(getattr(get_dataset_config(_universal_dataset_id(context), _model_version(context)), stage_field))
 
 
+def choose_api_silver_runtime(**context):
+    if api_stage_enabled("silver_kubernetes", **context):
+        return "api_flow.prepare_silver_candidate_spark"
+    return "api_flow.prepare_silver_candidate"
+
+
 def validate_universal_gold(*, source_kind: str, **context):
     from gx_dbt_candidate_gate import validate_dbt_gold_candidate
     return validate_dbt_gold_candidate(
@@ -541,7 +547,8 @@ def smoke_test_trino(**context):
         else:
             print(f"ℹ️ [Trino] Gold table '{target_gold}' đã được ghi trong Iceberg.")
 
-        if (context_manifest or s3_staging_key) and (not silver_ok or not gold_ok):
+        api_source = ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api"
+        if (context_manifest or s3_staging_key or api_source) and (not silver_ok or not gold_ok):
             raise RuntimeError(
                 "Pipeline output is not queryable through Trino; "
                 "the staging batch will be retained for retry."
@@ -549,7 +556,7 @@ def smoke_test_trino(**context):
 
         print("🎉 [Trino Smoke Test] Hoàn tất! Dữ liệu đã sẵn sàng để truy vấn và trực quan hóa trên Superset.")
     except Exception as exc:
-        if context_manifest:
+        if context_manifest or ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api":
             raise
         print(f"ℹ️ [Trino Smoke Test] Hoàn tất kiểm tra với thông báo: {exc}")
 
@@ -622,6 +629,37 @@ def provision_superset_dashboard_task(**context):
     """Tự động sinh và import dashboard Superset cho dataset vừa được đưa vào tầng Gold."""
     ti = context["ti"]
     decision_file = ti.xcom_pull(task_ids="ai_semantic_profiler", key="decision_file")
+
+    if ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api":
+        from api_models import get_model
+        from ai_dataset_router import RoutingDecision
+        from superset_dynamic_provisioner import provision_dynamic_dashboard
+
+        model = get_model(_universal_dataset_id(context), _model_version(context))
+        definition = model.definition
+        dimensions = definition.get("superset_dimensions")
+        if dimensions:
+            domain, entity = model.dataset_id.split(".", 1)
+            result = provision_dynamic_dashboard(
+                decision=RoutingDecision(
+                    dataset_domain=domain,
+                    dataset_entity=entity,
+                    route_target="registered_api",
+                    registered_dataset_id=model.dataset_id,
+                    target_silver_table=definition["silver_table"],
+                    target_quarantine_table=definition["quarantine_table"],
+                    target_gold_table=definition["gold_table"],
+                    dimension_columns=dimensions,
+                    dashboard_archetype="categorical_distribution",
+                    reasoning="Published student course results snapshot",
+                ),
+                output_dir=Path("/opt/airflow/spark/.generated_exports"),
+                superset_url="http://superset:8088",
+                replace_existing=False,
+            )
+            if not result["imported"] or result["dashboard_slug"] != definition["dashboard_slug"]:
+                raise RuntimeError("Configured API dashboard could not be provisioned")
+            return result
 
     if not decision_file:
         print(f"ℹ️ [Superset Task] Không tìm thấy decision file: '{decision_file}'. Bỏ qua auto-provisioning.")
@@ -767,10 +805,27 @@ with DAG(
             env=UNIVERSAL_API_ENV,
             append_env=True,
         )
+        api_choose_silver_runtime = BranchPythonOperator(
+            task_id="choose_silver_runtime",
+            python_callable=choose_api_silver_runtime,
+        )
+        api_prepare_silver_spark = SparkKubernetesOperator(
+            task_id="prepare_silver_candidate_spark",
+            application_file="spark-api-dataset-airflow.yaml",
+            params={"command": "prepare-silver-candidate", "dataset_id": ""},
+            namespace="lakehouse-spark",
+            kubernetes_conn_id="kubernetes_default",
+            get_logs=True,
+            log_events_on_failure=True,
+            startup_timeout_seconds=600,
+            delete_on_termination=True,
+            pool="spark_k8s",
+        )
         api_gx_silver = PythonOperator(
             task_id="gx_validate_silver",
             python_callable=validate_universal_silver,
             op_kwargs={"source_kind": "api"},
+            trigger_rule=TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS,
         )
         api_publish_silver = PythonOperator(
             task_id="publish_silver_candidate",
@@ -786,8 +841,9 @@ with DAG(
             env=UNIVERSAL_API_ENV,
             append_env=True,
         )
-        api_preflight >> api_ingest >> api_silver_enabled >> api_bronze >> api_prepare_silver
-        api_prepare_silver >> api_gx_silver >> api_publish_silver >> api_validate_silver >> api_gold_enabled
+        api_preflight >> api_ingest >> api_silver_enabled >> api_bronze >> api_choose_silver_runtime
+        api_choose_silver_runtime >> [api_prepare_silver, api_prepare_silver_spark] >> api_gx_silver
+        api_gx_silver >> api_publish_silver >> api_validate_silver >> api_gold_enabled
 
     with TaskGroup("file_flow", tooltip="Governed file candidate flow") as file_flow:
         file_bronze = PythonOperator(

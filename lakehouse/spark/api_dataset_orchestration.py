@@ -559,8 +559,9 @@ def command_prepare_silver_candidate(
 
     try:
         use_main(spark)
-        # Candidate cutover is allowed only after bootstrap has created both
-        # tables. Otherwise a hidden initialization commit could change main.
+        if config.silver_initializer:
+            _load_callable(config.silver_initializer)(spark, config)
+        # Capture main only after the configured bootstrap has created both tables.
         spark.table(config.silver_table).limit(0).collect()
         spark.table(config.quarantine_table).limit(0).collect()
         base_hash = get_nessie_reference_hash("main")

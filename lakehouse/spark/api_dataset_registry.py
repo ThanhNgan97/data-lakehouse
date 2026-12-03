@@ -49,6 +49,8 @@ class ApiDatasetConfig:
     # focused registry fixtures that are not orchestration-enabled.
     source_api_path: str | None = None
     silver_processor: str | None = None
+    silver_initializer: str | None = None
+    silver_kubernetes: bool = False
     dbt_selector: str | None = None
     gold_table: str | None = None
     model_version: str | None = None
@@ -151,6 +153,8 @@ class ApiDatasetConfig:
             raise ValueError("source_api_path must start with '/'")
         if self.silver_processor and self.silver_processor.count(":") != 1:
             raise ValueError("silver_processor must use 'module:function' format")
+        if self.silver_initializer and self.silver_initializer.count(":") != 1:
+            raise ValueError("silver_initializer must use 'module:function' format")
         if self.dbt_selector or self.gold_table:
             if not self.silver_processor or not self.dbt_selector or not self.gold_table:
                 raise ValueError("Gold requires a Silver processor, dbt selector and Gold table")
@@ -195,6 +199,7 @@ def _spark_config(model):
     values.pop("dataset_id")
     values.pop("dbt", None)
     values.pop("dashboard_slug", None)
+    values.pop("superset_dimensions", None)
     values.setdefault("source_delete_field", None)
     fields = values.pop("fields")
     types = {

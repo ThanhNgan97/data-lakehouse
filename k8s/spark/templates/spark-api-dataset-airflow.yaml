@@ -7,7 +7,7 @@ spec:
   type: Python
   mode: cluster
   image: {{ var.value.get("api_spark_image", "docker.io/tdang2202/cusc-datalakehouse:spark-api-models") | tojson }}
-  imagePullPolicy: Always
+  imagePullPolicy: {{ var.value.get("api_spark_image_pull_policy", "Always") | tojson }}
   mainApplicationFile: local:///opt/lakehouse/spark/api_dataset_orchestration.py
   arguments:
     - "{{ params.command }}"
@@ -51,6 +51,7 @@ spec:
     serviceAccount: spark-operator-spark
     env:
       - {name: API_MODELS_DIR, value: /opt/api-models}
+      - {name: GX_CANDIDATE_STATE_ROOT, value: "s3://university-lakehouse/control/gx-candidates"}
       - {name: API_MODEL_VERSION, value: {{ (dag_run.conf.get('model_version') or '' if dag_run else '') | tojson }}}
       - {name: SOURCE_PROFILE_ID, value: {{ ((dag_run.conf.get('source_id') or '') | string if dag_run else '') | tojson }}}
       - {name: SOURCE_CHECKPOINT_ID, value: {{ ((dag_run.conf.get('source_checkpoint_id') or '') | string if dag_run else '') | tojson }}}
@@ -62,7 +63,7 @@ spec:
       - {name: ICEBERG_WAREHOUSE, value: "s3a://university-lakehouse/iceberg-warehouse"}
       - {name: NESSIE_API_URL, value: "http://host.docker.internal:19120/api/v1"}
       - {name: SOURCE_API_URL, value: {{ (dag_run.conf.get('source_api_url', '') or 'http://host.docker.internal:8090' if dag_run else 'http://host.docker.internal:8090') | tojson }}}
-      - {name: SOURCE_API_KEY, value: {{ (dag_run.conf.get('source_api_key') or '' if dag_run else '') | tojson }}}
+      - {name: SOURCE_API_KEY, value: {{ (dag_run.conf.get('source_api_key') or '' if dag_run and params.command == 'ingest-unregistered' else '') | tojson }}}
       - {name: PG_HOST, value: host.docker.internal}
       - {name: PG_PORT, value: "5433"}
       - {name: PG_USER, value: postgres}

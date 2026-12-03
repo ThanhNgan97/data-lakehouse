@@ -64,15 +64,10 @@ spec:
       - {name: NESSIE_API_URL, value: "http://windows-dependencies.lakehouse-spark.svc:19120/api/v1"}
       - {name: SOURCE_API_URL, value: {{ (dag_run.conf.get('source_api_url', '') or 'http://windows-dependencies.lakehouse-spark.svc:8090' if dag_run else 'http://windows-dependencies.lakehouse-spark.svc:8090') | tojson }}}
       - {name: SOURCE_API_KEY, value: {{ (dag_run.conf.get('source_api_key') or '' if dag_run and params.command == 'ingest-unregistered' else '') | tojson }}}
-      - {name: PG_HOST, value: windows-dependencies.lakehouse-spark.svc}
-      - {name: PG_PORT, value: "5433"}
-      - {name: PG_USER, value: postgres}
-      - {name: PG_DATABASE, value: university_db}
       - {name: S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: access-key}}}
       - {name: S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: secret-key}}}
       - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: access-key}}}
       - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: secret-key}}}
-      - {name: PG_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-credentials, key: password}}}
   executor:
     labels:
       app.kubernetes.io/managed-by: airflow

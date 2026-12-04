@@ -25,12 +25,16 @@ def main():
     parser.add_argument("--rows", type=int, default=10_000, help="Maximum rows per sync")
     parser.add_argument("--resume-by-row", action="store_true",
                         help="Use a timestamp watermark to continue through the full CSV")
+    parser.add_argument("--start-after-row", type=int, default=0,
+                        help="Start a fresh resumable profile after this committed CSV record")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8091)
     args = parser.parse_args()
     token = os.environ.get("CSV_TEST_BEARER_TOKEN")
     if not token or args.rows < 1:
         parser.error("Set CSV_TEST_BEARER_TOKEN and specify a positive row limit")
+    if args.start_after_row < 0 or (args.start_after_row and not args.resume_by_row):
+        parser.error("--start-after-row requires --resume-by-row and a non-negative row number")
     expected_auth = f"Bearer {token}".encode()
 
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))["properties"]
@@ -57,6 +61,8 @@ def main():
             if offset is not None:
                 offsets.append(offset)
             count += 1
+    if args.start_after_row > count:
+        parser.error("--start-after-row exceeds the CSV record count")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -80,7 +86,7 @@ def main():
                     raise ValueError
                 updated_after = query.get("updated_after", [None])[0]
                 after = datetime.fromisoformat(updated_after.replace("Z", "+00:00")) if updated_after else None
-                base = 0
+                base = args.start_after_row
                 unchanged = False
                 if args.resume_by_row and after is not None:
                     if after.tzinfo is None or not snapshot_time < after <= snapshot_time + timedelta(microseconds=count):
@@ -88,6 +94,9 @@ def main():
                         return
                     elapsed = after - snapshot_time
                     base = (elapsed.days * 86_400 + elapsed.seconds) * 1_000_000 + elapsed.microseconds
+                    if base < args.start_after_row:
+                        self.send_error(409, "Cursor precedes --start-after-row")
+                        return
                 elif after is not None:
                     unchanged = after >= snapshot_time
             except (TypeError, ValueError):

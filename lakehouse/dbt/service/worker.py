@@ -29,7 +29,7 @@ MAX_ATTEMPTS = 3
 
 
 def retryable_failure(state, directory):
-    """Only transport failures with successful cleanup may be retried."""
+    """Allow transport failures and corrected dbt alias collisions after cleanup."""
     if state.get("catalog_cleanup_failed") or state.get("connection_cleanup_failed"):
         return False
     message = state.get("error", "")
@@ -42,6 +42,7 @@ def retryable_failure(state, directory):
         "temporary failure in name resolution", "failed to resolve",
         "connection refused", "connection reset by peer",
         "connecttimeout", "connection timed out",
+        "dbt found two resources with the database representation",
     ))
 
 

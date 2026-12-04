@@ -5,7 +5,7 @@ import csv
 import hmac
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import islice
 from pathlib import Path
@@ -22,7 +22,9 @@ SCHEMA_PATH = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_path", type=Path)
-    parser.add_argument("--rows", type=int, default=10_000)
+    parser.add_argument("--rows", type=int, default=10_000, help="Maximum rows per sync")
+    parser.add_argument("--resume-by-row", action="store_true",
+                        help="Use a timestamp watermark to continue through the full CSV")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8091)
     args = parser.parse_args()
@@ -35,7 +37,8 @@ def main():
     header = schema["data"]["items"]["required"][:-2]
     stat = args.csv_path.stat()
     snapshot = f"{stat.st_mtime_ns}-{stat.st_size}"
-    timestamp = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
+    snapshot_time = datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+    timestamp = snapshot_time.isoformat()
     offsets = []
     count = 0
     with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
@@ -43,7 +46,8 @@ def main():
         reader = csv.reader(iter(source.readline, ""), strict=True)
         if next(reader, None) != header:
             parser.error("CSV header does not match the model column names and order")
-        for index in range(args.rows):
+        while args.resume_by_row or count < args.rows:
+            index = count
             offset = source.tell() if index % PAGE_SIZE == 0 else None
             row = next(reader, None)
             if row is None:
@@ -75,16 +79,24 @@ def main():
                 if page < 1 or not 1 <= limit <= PAGE_SIZE:
                     raise ValueError
                 updated_after = query.get("updated_after", [None])[0]
-                unchanged = updated_after is not None and (
-                    datetime.fromisoformat(updated_after.replace("Z", "+00:00"))
-                    >= datetime.fromisoformat(timestamp)
-                )
+                after = datetime.fromisoformat(updated_after.replace("Z", "+00:00")) if updated_after else None
+                base = 0
+                unchanged = False
+                if args.resume_by_row and after is not None:
+                    if after.tzinfo is None or not snapshot_time < after <= snapshot_time + timedelta(microseconds=count):
+                        self.send_error(409, "Cursor does not match this snapshot; use a new API profile")
+                        return
+                    elapsed = after - snapshot_time
+                    base = (elapsed.days * 86_400 + elapsed.seconds) * 1_000_000 + elapsed.microseconds
+                elif after is not None:
+                    unchanged = after >= snapshot_time
             except (TypeError, ValueError):
                 self.send_error(400)
                 return
 
-            start = (page - 1) * limit
-            end = min(start + limit, count)
+            batch_end = min(base + args.rows, count)
+            start = base + (page - 1) * limit
+            end = min(start + limit, batch_end)
             rows = []
             if start < end and not unchanged:
                 with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
@@ -104,7 +116,8 @@ def main():
                         rows.append(dict(
                             zip(header, row, strict=True),
                             record_id=f"{snapshot}:{index}",
-                            updated_at=timestamp,
+                            updated_at=(snapshot_time + timedelta(microseconds=index)).isoformat()
+                            if args.resume_by_row else timestamp,
                         ))
             body = json.dumps({
                 "source_system": "csv_snapshot",
@@ -112,7 +125,7 @@ def main():
                 "schema_version": schema["schema_version"]["const"],
                 "generated_at": timestamp,
                 "data": rows,
-                "pagination": {"has_more": not unchanged and end < count},
+                "pagination": {"has_more": not unchanged and end < batch_end},
             }).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -121,7 +134,8 @@ def main():
             self.wfile.write(body)
 
     with ThreadingHTTPServer((args.bind, args.port), Handler) as server:
-        print(f"Serving {count} records on {args.bind}:{server.server_port}", flush=True)
+        scope = f" (up to {args.rows} per sync)" if args.resume_by_row else ""
+        print(f"Serving {count} records on {args.bind}:{server.server_port}{scope}", flush=True)
         server.serve_forever()
 
 

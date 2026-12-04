@@ -1,4 +1,4 @@
-{{ config(alias=var('gold_alias', 'student_course_results')) }}
+{{ config(alias=var('student_course_results_alias', 'student_course_results')) }}
 
 select
     f_nam_hoc as academic_year,

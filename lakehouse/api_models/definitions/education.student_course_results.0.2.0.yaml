@@ -120,6 +120,6 @@ superset_dimensions: [letter_grade, academic_year, semester, course_code, sectio
 gx_contract_version: 1.0.0
 dbt:
   outputs:
-    student_course_results: gold_alias
+    student_course_results: student_course_results_alias
   expected_models: [fct_student_course_results]
   expected_tests: [student_course_results_grain]

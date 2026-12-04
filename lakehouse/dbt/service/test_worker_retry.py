@@ -41,6 +41,21 @@ class WorkerRetryTest(unittest.TestCase):
                 worker.submit_job(self.payload)
         submit.assert_not_called()
 
+    def test_alias_collision_retries_only_if_candidate_head_is_unchanged(self):
+        (self.root / self.job / "build.log").write_text(
+            "Compilation Error: dbt found two resources with the database representation"
+        )
+        response = Mock()
+        with patch.object(worker.requests, "get", return_value=response), patch.object(worker.POOL, "submit") as submit:
+            response.json.return_value = {"hash": "changed"}
+            with self.assertRaisesRegex(ValueError, "Candidate changed"):
+                worker.submit_job(self.payload)
+            submit.assert_not_called()
+            response.json.return_value = {"hash": self.payload["expected_head"]}
+            worker.submit_job(self.payload)
+        submit.assert_called_once_with(worker.execute, self.payload)
+        self.assertEqual(worker.read(self.job)["attempt"], 2)
+
     def test_sql_test_failure_cleanup_failure_and_retry_limit_are_refused(self):
         cases = [dict(error="dbt SQL test failed"), dict(catalog_cleanup_failed=True),
                  dict(connection_cleanup_failed=True), dict(attempt=3)]

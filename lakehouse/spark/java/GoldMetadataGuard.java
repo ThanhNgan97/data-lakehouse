@@ -17,7 +17,7 @@ public final class GoldMetadataGuard {
             throw new IllegalArgumentException("Only isolated dbt work refs are allowed");
         String suffix = args[0].substring(9);
         for (int i = 1; i < args.length; i++) {
-            if (!args[i].matches("(teaching_progress_metrics|learning_outcomes_metrics|learning_outcomes_by_period)_" + suffix))
+            if (!args[i].matches("(teaching_progress_metrics|learning_outcomes_metrics|learning_outcomes_by_period|student_course_results)_" + suffix))
                 throw new IllegalArgumentException("Output alias does not belong to work ref");
         }
         Configuration conf = new Configuration();

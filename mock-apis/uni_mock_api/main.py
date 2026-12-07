@@ -5,49 +5,102 @@ from typing import Annotated
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
 from psycopg import sql
-from psycopg.rows import dict_row
 
 app = FastAPI(title="University Mock API", version="1.0.0")
 logger = logging.getLogger(__name__)
 
+TABLES = frozenset({
+    "ADHOCPHANTUONGDUONG",
+    "CDR_DTB_PLO_TONGHOP",
+    "CDR_KHUNG",
+    "CDR_PLO",
+    "CKHOAHOC",
+    "CPHANLOAIHOCPHAN",
+    "CTDHEDT",
+    "CTDKHOI",
+    "CTDMH",
+    "CTDNG",
+    "CTDNGSS_TONGHOP",
+    "CTDNHOMNG",
+    "CTHDTHN",
+    "DANHSACHXEMHOCPHI_TONGHOP",
+    "DGRL_KET_QUA_DANH_GIA_TONGHOP",
+    "DGRL_KQ_CAP_TH_TONGHOP",
+    "DGRL_KQ_TONG_HOP_TONGHOP",
+    "DGRL_TD_MUC_XEP_LOAI_TONGHOP",
+    "DIEMNH",
+    "DIEMNOHP_TONGHOP",
+    "DIEMTH",
+    "DIEM_I_TONGHOP",
+    "DKHUNGTCTN",
+    "DLOPTN",
+    "DOIMAMH",
+    "DTDLOAICC",
+    "DTDQUYDOI",
+    "DTDXEPLOAI",
+    "DTDXEPLOAIRL",
+    "GNGAYHK",
+    "HCHITIETHOCPHI_TONGHOP",
+    "HDNK_TD_PHAN_LOAI_HD",
+    "KBANGKENCKH_TONGHOP",
+    "KDMDETAICH_TONGHOP",
+    "KDMDETAINCQ_TONGHOP",
+    "KDMDETAISVNCKHCQ_TONGHOP",
+    "KDMDETAI_TONGHOP",
+    "KSVTHUCHIENDETAICH_TONGHOP",
+    "KSVTHUCHIENDETAINCQ_TONGHOP",
+    "KSVTHUCHIENDETAI_TONGHOP",
+    "STDSV",
+    "STDTD",
+})
 
-@app.get("/api/v1/students")
-def list_students(
+
+@app.get("/api/v1/tables")
+def list_tables():
+    return {"tables": sorted(TABLES)}
+
+
+@app.get("/api/v1/tables/{table_name}")
+def read_table(
+    table_name: str,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
-    cursor: Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)] = None,
+    cursor: Annotated[str | None, Query(pattern=r"^\([0-9]{1,10},[0-9]{1,5}\)$")] = None,
 ):
+    table_name = table_name.upper()
+    if table_name not in TABLES:
+        raise HTTPException(404, "Unknown mock table")
+
     dsn = os.getenv("DATABASE_URL")
     if not dsn:
         raise HTTPException(503, "Database connection is not configured")
 
-    key_name = os.getenv("UNI_MOCK_STUDENT_KEY", "id")
-    key = sql.Identifier(key_name)
-    table = sql.Identifier(
-        os.getenv("UNI_MOCK_SCHEMA", "public"),
-        os.getenv("UNI_MOCK_STUDENTS_TABLE", "students"),
-    )
-    query = sql.SQL("SELECT * FROM {}").format(table)
+    table = sql.Identifier("public", table_name)
+    # The mock tables have no declared keys. CTID works while the fixture is static.
+    query = sql.SQL("SELECT t.ctid::text, to_jsonb(t) FROM {} AS t").format(table)
     params = []
     if cursor is not None:
-        query += sql.SQL(" WHERE {} > %s").format(key)
+        query += sql.SQL(" WHERE t.ctid > %s::tid")
         params.append(cursor)
-    query += sql.SQL(" ORDER BY {} LIMIT %s").format(key)
+    query += sql.SQL(" ORDER BY t.ctid LIMIT %s")
     params.append(limit + 1)
 
     try:
-        with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as conn:
+        with psycopg.connect(dsn, connect_timeout=5) as conn:
             conn.read_only = True
             rows = conn.execute(query, params).fetchall()
     except psycopg.Error as exc:
-        logger.warning("Student query failed (%s)", type(exc).__name__)
-        raise HTTPException(503, "Student data is unavailable") from exc
+        logger.warning(
+            "Table %s query failed (%s, SQLSTATE %s)",
+            table_name, type(exc).__name__, exc.sqlstate,
+        )
+        raise HTTPException(503, "Table data is unavailable") from exc
 
-    data = rows[:limit]
+    page = rows[:limit]
     has_more = len(rows) > limit
     return {
-        "data": data,
+        "data": [record for _, record in page],
         "pagination": {
             "has_more": has_more,
-            "next_cursor": str(data[-1][key_name]) if has_more else None,
+            "next_cursor": page[-1][0] if has_more else None,
         },
     }

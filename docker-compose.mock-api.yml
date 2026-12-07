@@ -30,8 +30,5 @@ services:
       - "127.0.0.1:8091:8000"
     environment:
       DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
-      UNI_MOCK_SCHEMA: ${UNI_MOCK_SCHEMA:-public}
-      UNI_MOCK_STUDENTS_TABLE: ${UNI_MOCK_STUDENTS_TABLE:-students}
-      UNI_MOCK_STUDENT_KEY: ${UNI_MOCK_STUDENT_KEY:-id}
     networks:
       - lakehouse-network

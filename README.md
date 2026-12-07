@@ -86,6 +86,7 @@ Do not start a competing legacy Compose project for the same services and ports.
 | Trino | 8081 | 8080 |
 | Superset | 8088 | 8088 |
 | CTU IOC Mock API | 8090 | 8000 |
+| [University Mock API](mock-apis/uni_mock_api/README.md) | 8091 | 8000 |
 | Nessie | 19120 | 19120 |
 | Apache Ozone SCM | 9876 | 9876 |
 | Apache Ozone OM | 9874 | 9874 |

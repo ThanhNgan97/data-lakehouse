@@ -13,7 +13,7 @@ Vietnamese business schema through an explicit mapping boundary after Bronze.
 ## 1. Start with Docker
 
 ```powershell
-cd ctu_ioc_mock_api
+cd mock-apis/ctu_ioc_mock_api
 docker compose up -d --build
 ```
 

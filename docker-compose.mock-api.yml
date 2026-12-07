@@ -2,7 +2,7 @@ services:
 
   ctu-ioc-mock-api:
     build:
-      context: ./ctu_ioc_mock_api
+      context: ./mock-apis/ctu_ioc_mock_api
       dockerfile: Dockerfile
 
     container_name: ctu-ioc-mock-api
@@ -20,5 +20,18 @@ services:
 
     restart: unless-stopped
 
+    networks:
+      - lakehouse-network
+
+  uni-mock-api:
+    profiles: [uni-mock]
+    build: ./mock-apis/uni_mock_api
+    ports:
+      - "127.0.0.1:8091:8000"
+    environment:
+      DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
+      UNI_MOCK_SCHEMA: ${UNI_MOCK_SCHEMA:-public}
+      UNI_MOCK_STUDENTS_TABLE: ${UNI_MOCK_STUDENTS_TABLE:-students}
+      UNI_MOCK_STUDENT_KEY: ${UNI_MOCK_STUDENT_KEY:-id}
     networks:
       - lakehouse-network

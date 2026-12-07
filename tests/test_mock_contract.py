@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SOURCE_DATA = (
     ROOT
+    / "mock-apis"
     / "ctu_ioc_mock_api"
     / "app"
     / "data"
@@ -23,6 +24,7 @@ SOURCE_DATA = (
 
 MOCK_MAIN = (
     ROOT
+    / "mock-apis"
     / "ctu_ioc_mock_api"
     / "app"
     / "main.py"

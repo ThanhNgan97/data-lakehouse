@@ -1,6 +1,54 @@
 {
   "suites": [
   {
+    "name": "stdsv_bronze",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/bronze/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_silver",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/silver/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_gold",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/gold/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_reconciliation",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/reconciliation/1.0.0.sql.json"
+    }
+  },
+  {
     "name": "student_course_results_bronze",
     "version": "1.0.0",
     "supported_engines": [

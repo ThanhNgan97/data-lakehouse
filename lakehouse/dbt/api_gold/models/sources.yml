@@ -11,3 +11,5 @@ sources:
         description: Program-period source; only da_xoa=false records enter Gold.
       - name: student_course_results
         description: One row per source snapshot record.
+      - name: stdsv
+        description: Current student information snapshot from STDSV.

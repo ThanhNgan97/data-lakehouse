@@ -1,0 +1,42 @@
+{
+  "format": "lakehouse-sql-suite/v1",
+  "expectations": [
+    {
+      "id": "silver.non_empty",
+      "type": "volume",
+      "severity": "critical",
+      "description": "non empty",
+      "query": "SELECT count(*) FROM {data_asset_ref}",
+      "success": {
+        "operator": "gte",
+        "value": 1
+      }
+    },
+    {
+      "id": "silver.invalid_grain",
+      "type": "duplicate_ratio",
+      "severity": "critical",
+      "description": "invalid grain",
+      "query": "SELECT count(*) - count(DISTINCT record_id) FROM {data_asset_ref}",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    },
+    {
+      "id": "silver.missing_lineage",
+      "type": "null_ratio",
+      "severity": "critical",
+      "description": "missing lineage",
+      "query": "SELECT count(*) FROM {data_asset_ref} WHERE record_id IS NULL OR _record_checksum IS NULL",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    }
+  ],
+  "suite_name": "stdsv_silver",
+  "suite_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "effective_from": "2026-12-07"
+}

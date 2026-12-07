@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import datetime
 from typing import Annotated
 
 import psycopg
@@ -65,6 +66,7 @@ def read_table(
     table_name: str,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     cursor: Annotated[str | None, Query(pattern=r"^\([0-9]{1,10},[0-9]{1,5}\)$")] = None,
+    updated_after: datetime | None = None,
 ):
     table_name = table_name.upper()
     if table_name not in TABLES:
@@ -73,6 +75,21 @@ def read_table(
     dsn = os.getenv("DATABASE_URL")
     if not dsn:
         raise HTTPException(503, "Database connection is not configured")
+
+    snapshot_at = None
+    snapshot_value = os.getenv("UNI_MOCK_STDSV_SNAPSHOT_AT")
+    if table_name == "STDSV" and snapshot_value:
+        try:
+            snapshot_at = datetime.fromisoformat(snapshot_value)
+            if snapshot_at.utcoffset() is None:
+                raise ValueError("snapshot timezone is required")
+        except ValueError as exc:
+            raise HTTPException(503, "Invalid STDSV snapshot timestamp") from exc
+        if updated_after is not None:
+            if updated_after.utcoffset() is None:
+                raise HTTPException(422, "updated_after must include a timezone")
+            if snapshot_at <= updated_after:
+                return {"data": [], "pagination": {"has_more": False, "next_cursor": None}}
 
     table = sql.Identifier("public", table_name)
     # The mock tables have no declared keys. CTID works while the fixture is static.
@@ -98,7 +115,11 @@ def read_table(
     page = rows[:limit]
     has_more = len(rows) > limit
     return {
-        "data": [record for _, record in page],
+        "data": [
+            {**record, "record_id": f"{snapshot_value}:{row_location}", "updated_at": snapshot_at}
+            if snapshot_at is not None else record
+            for row_location, record in page
+        ],
         "pagination": {
             "has_more": has_more,
             "next_cursor": page[-1][0] if has_more else None,

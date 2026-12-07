@@ -1,6 +1,14 @@
 {
   "contracts": [
   {
+    "dataset_id": "education.stdsv",
+    "contract_version": "1.0.0",
+    "status": "pilot",
+    "owner": "data-platform",
+    "effective_from": "2026-12-07",
+    "definition": "contracts/education.stdsv/1.0.0.json"
+  },
+  {
     "dataset_id": "education.student_course_results",
     "contract_version": "1.0.0",
     "status": "pilot",

@@ -1,6 +1,74 @@
 {
   "routes": [
   {
+    "dataset_id": "education.stdsv",
+    "layer": "bronze",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.bronze.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_bronze",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "silver",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.silver.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_silver",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "gold",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_gold",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "reconciliation",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_reconciliation",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
     "dataset_id": "education.student_course_results",
     "layer": "bronze",
     "contract_version": "1.0.0",

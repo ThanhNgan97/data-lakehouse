@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STDSV mock snapshot API",
+  "type": "object",
+  "required": [
+    "source_system",
+    "dataset",
+    "schema_version",
+    "generated_at",
+    "data"
+  ],
+  "properties": {
+    "source_system": {
+      "type": "string"
+    },
+    "dataset": {
+      "const": "education.stdsv"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MASV",
+          "F_NHHKV",
+          "F_NHHKV2",
+          "F_NHHKR",
+          "F_TENLOP",
+          "F_MANG",
+          "F_MAKH",
+          "F_HKV",
+          "F_NHV",
+          "F_LDR",
+          "F_HKR",
+          "F_NHR",
+          "F_HDIEN",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MASV": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_NHHKV": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_NHHKV2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_NHHKR": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_TENLOP": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_MANG": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_MAKH": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_HKV": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_NHV": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_LDR": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_HKR": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_NHR": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "F_HDIEN": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

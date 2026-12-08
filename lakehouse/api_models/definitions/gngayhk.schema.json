@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GNGAYHK mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.gngayhk"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_NAMHOC",
+          "F_NGAYDAU",
+          "TUANDAU1",
+          "TUANDAU2",
+          "TUANDAU3",
+          "SOTUANHK1",
+          "SOTUANHK2",
+          "SOTUANHK3",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_NAMHOC": {"type": ["string", "null"]},
+          "F_NGAYDAU": {"type": ["string", "null"]},
+          "TUANDAU1": {"type": ["string", "null"]},
+          "TUANDAU2": {"type": ["string", "null"]},
+          "TUANDAU3": {"type": ["string", "null"]},
+          "SOTUANHK1": {"type": ["string", "null"]},
+          "SOTUANHK2": {"type": ["string", "null"]},
+          "SOTUANHK3": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -31,6 +31,334 @@
       "owner": "data-platform",
       "effective_from": "2026-10-27",
       "definition": "contracts/education.learning_outcomes/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.adhocphantuongduong",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.adhocphantuongduong/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.cdr_dtb_plo_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.cdr_dtb_plo_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.cdr_khung",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.cdr_khung/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.cdr_plo",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.cdr_plo/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ckhoahoc",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ckhoahoc/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.cphanloaihocphan",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.cphanloaihocphan/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdhedt",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdhedt/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdkhoi",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdkhoi/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdmh",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdmh/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdng",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdng/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdngss_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdngss_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ctdnhomng",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ctdnhomng/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.cthdthn",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.cthdthn/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.danhsachxemhocphi_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.danhsachxemhocphi_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dgrl_ket_qua_danh_gia_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dgrl_ket_qua_danh_gia_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dgrl_kq_cap_th_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dgrl_kq_cap_th_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dgrl_kq_tong_hop_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dgrl_kq_tong_hop_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dgrl_td_muc_xep_loai_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dgrl_td_muc_xep_loai_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.diemnh",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.diemnh/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.diemnohp_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.diemnohp_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.diemth",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.diemth/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.diem_i_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.diem_i_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dkhungtctn",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dkhungtctn/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dloptn",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dloptn/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.doimamh",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.doimamh/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dtdloaicc",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dtdloaicc/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dtdquydoi",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dtdquydoi/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dtdxeploai",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dtdxeploai/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.dtdxeploairl",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.dtdxeploairl/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.gngayhk",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.gngayhk/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.hchitiethocphi_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.hchitiethocphi_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.hdnk_td_phan_loai_hd",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.hdnk_td_phan_loai_hd/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.kbangkenckh_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.kbangkenckh_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.kdmdetaich_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.kdmdetaich_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.kdmdetaincq_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.kdmdetaincq_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.kdmdetaisvnckhcq_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.kdmdetaisvnckhcq_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.kdmdetai_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.kdmdetai_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaich_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ksvthuchiendetaich_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaincq_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ksvthuchiendetaincq_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetai_tonghop",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.ksvthuchiendetai_tonghop/1.0.0.json"
+    },
+    {
+      "dataset_id": "education.stdtd",
+      "contract_version": "1.0.0",
+      "status": "pilot",
+      "owner": "data-platform",
+      "effective_from": "2026-12-08",
+      "definition": "contracts/education.stdtd/1.0.0.json"
     }
   ]
 }

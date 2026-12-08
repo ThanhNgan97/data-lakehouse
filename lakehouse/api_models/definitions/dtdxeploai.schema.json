@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DTDXEPLOAI mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dtdxeploai"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_TENTAT",
+          "F_DIENGIAI",
+          "F_XEPLOAI",
+          "F_DIEMMIN",
+          "F_DIEMMAX",
+          "F_SOTIENHB",
+          "F_DIEMRLMIN",
+          "F_DIEMRLMAX",
+          "F_DIENGIAI_EN",
+          "F_DIENGIAI_TCVN",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_TENTAT": {"type": ["string", "null"]},
+          "F_DIENGIAI": {"type": ["string", "null"]},
+          "F_XEPLOAI": {"type": ["string", "null"]},
+          "F_DIEMMIN": {"type": ["string", "null"]},
+          "F_DIEMMAX": {"type": ["string", "null"]},
+          "F_SOTIENHB": {"type": ["string", "null"]},
+          "F_DIEMRLMIN": {"type": ["string", "null"]},
+          "F_DIEMRLMAX": {"type": ["string", "null"]},
+          "F_DIENGIAI_EN": {"type": ["string", "null"]},
+          "F_DIENGIAI_TCVN": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDR_PLO mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.cdr_plo"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "CDR_PLO_ID",
+          "CDR_PLO_MA",
+          "CDR_PLO_TEN",
+          "CDR_PLO_TEN_VN",
+          "CDR_PLO_TRANG_THAI",
+          "CDR_PLO_TRONG_SO",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "CDR_PLO_ID": {"type": ["string", "null"]},
+          "CDR_PLO_MA": {"type": ["string", "null"]},
+          "CDR_PLO_TEN": {"type": ["string", "null"]},
+          "CDR_PLO_TEN_VN": {"type": ["string", "null"]},
+          "CDR_PLO_TRANG_THAI": {"type": ["string", "null"]},
+          "CDR_PLO_TRONG_SO": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

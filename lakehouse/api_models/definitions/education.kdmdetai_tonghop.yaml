@@ -1,0 +1,42 @@
+dataset_id: education.kdmdetai_tonghop
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: kdmdetai_tonghop.schema.json
+bronze_prefix: bronze/api/education/kdmdetai_tonghop/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MADETAI, F_TENDETAI, F_MAMH]
+business_key: [record_id]
+silver_table: lakehouse.silver.kdmdetai_tonghop
+quarantine_table: lakehouse.silver.kdmdetai_tonghop_quarantine
+fields:
+  - {name: F_MADETAI, type: string, nullable: true}
+  - {name: F_TENDETAI, type: string, nullable: true}
+  - {name: F_MAMH, type: string, nullable: true}
+  - {name: F_MANH, type: string, nullable: true}
+  - {name: F_SOSV, type: string, nullable: true}
+  - {name: F_NAMHOC, type: string, nullable: true}
+  - {name: F_HOCKY, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MADETAI: F_MADETAI
+  F_TENDETAI: F_TENDETAI
+  F_MAMH: F_MAMH
+  F_MANH: F_MANH
+  F_SOSV: F_SOSV
+  F_NAMHOC: F_NAMHOC
+  F_HOCKY: F_HOCKY
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_kdmdetai_tonghop
+gold_table: lakehouse.gold.kdmdetai_tonghop
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    kdmdetai_tonghop: kdmdetai_tonghop_alias
+  expected_models: [fct_kdmdetai_tonghop]
+  expected_tests: [kdmdetai_tonghop_grain]

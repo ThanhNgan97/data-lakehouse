@@ -1,0 +1,129 @@
+{
+  "dataset_id": "education.diemnohp_tonghop",
+  "contract_version": "1.0.0",
+  "status": "pilot",
+  "owner": "data-platform",
+  "effective_from": "2026-12-08",
+  "source_contract_version": "1.0.0",
+  "grain": {
+    "description": "One source snapshot record",
+    "candidate_business_key": ["record_id"],
+    "source_record_id": "record_id",
+    "profile_verified": false,
+    "business_semantics_verified": false
+  },
+  "schema_evolution": {
+    "additional_columns": "allow_with_warning",
+    "column_removal": "forbid",
+    "type_change": "forbid",
+    "nullable_to_required": "require_contract_version",
+    "column_rename": "require_contract_version"
+  },
+  "layers": {
+    "bronze": {
+      "data_asset_ref": "lakehouse.bronze.diemnohp_tonghop",
+      "columns": {},
+      "rules": [
+        {"id": "bronze.readable", "type": "technical_boolean", "severity": "critical", "supported_engines": ["sql"]},
+        {
+          "id": "bronze.volume.non_empty",
+          "type": "volume",
+          "severity": "critical",
+          "threshold": {"min_rows": 1},
+          "supported_engines": ["sql"]
+        },
+        {
+          "id": "bronze.corrupt_ratio",
+          "type": "corrupt_ratio",
+          "severity": "critical",
+          "threshold": {"max_ratio": 0.0},
+          "supported_engines": ["sql"]
+        },
+        {
+          "id": "bronze.metadata.complete",
+          "type": "technical_boolean",
+          "severity": "critical",
+          "supported_engines": ["sql"]
+        },
+        {
+          "id": "bronze.checksum.present",
+          "type": "technical_boolean",
+          "severity": "critical",
+          "supported_engines": ["sql"]
+        },
+        {
+          "id": "bronze.duplicate_ingestion",
+          "type": "volume",
+          "severity": "critical",
+          "threshold": {"max_rows": 0},
+          "supported_engines": ["sql"]
+        },
+        {"id": "bronze.api.http", "type": "technical_boolean", "severity": "critical", "supported_engines": ["sql"]},
+        {"id": "bronze.api.pagination", "type": "technical_boolean", "severity": "critical", "supported_engines": ["sql"]}
+      ]
+    },
+    "silver": {
+      "data_asset_ref": "lakehouse.silver.diemnohp_tonghop",
+      "columns": {},
+      "rules": [
+        {
+          "id": "silver.non_empty",
+          "type": "volume",
+          "severity": "critical",
+          "supported_engines": ["sql"],
+          "threshold": {"min_rows": 1}
+        },
+        {
+          "id": "silver.invalid_grain",
+          "type": "duplicate_ratio",
+          "severity": "warning",
+          "supported_engines": ["sql"],
+          "threshold": {"max_ratio": 0.0}
+        },
+        {
+          "id": "silver.missing_lineage",
+          "type": "null_ratio",
+          "severity": "critical",
+          "supported_engines": ["sql"],
+          "threshold": {"max_ratio": 0.0}
+        }
+      ]
+    },
+    "gold": {
+      "data_asset_ref": "lakehouse.gold.diemnohp_tonghop",
+      "columns": {},
+      "rules": [
+        {
+          "id": "gold.non_empty",
+          "type": "volume",
+          "severity": "critical",
+          "supported_engines": ["sql"],
+          "threshold": {"min_rows": 1}
+        },
+        {
+          "id": "gold.invalid_grain",
+          "type": "duplicate_ratio",
+          "severity": "warning",
+          "supported_engines": ["sql"],
+          "threshold": {"max_ratio": 0.0}
+        },
+        {
+          "id": "gold.missing_lineage",
+          "type": "null_ratio",
+          "severity": "critical",
+          "supported_engines": ["sql"],
+          "threshold": {"max_ratio": 0.0}
+        }
+      ]
+    }
+  },
+  "reconciliation_rules": [
+    {"id": "reconciliation.row_count", "type": "row_count_match", "severity": "critical", "supported_engines": ["sql"]},
+    {
+      "id": "reconciliation.lineage",
+      "type": "column_reconciliation",
+      "severity": "critical",
+      "supported_engines": ["sql"]
+    }
+  ]
+}

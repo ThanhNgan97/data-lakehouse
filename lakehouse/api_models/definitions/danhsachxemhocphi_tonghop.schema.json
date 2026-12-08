@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DANHSACHXEMHOCPHI_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.danhsachxemhocphi_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MASV",
+          "SOTC",
+          "SOTIENDANGKYHOCPHAN",
+          "SOTIENHOCLAI",
+          "SOTIENBAOHIEM",
+          "LOAIBAOHIEM",
+          "PHITTHL",
+          "HOCPHINO",
+          "F_TENLOP",
+          "MAKH",
+          "TYLEGIAM",
+          "SOTIENMIENGIAM",
+          "F_HDDT",
+          "SOTIENHOCPHANBT",
+          "KHONGTHUBAOHIEM",
+          "KHONGTHUPHITTHL",
+          "SOTIENTREHAN",
+          "SOTIENTHUA",
+          "DOITUONG",
+          "NGAYCAPNHAT",
+          "SOTIENHOANTRA",
+          "F_NAMHOC",
+          "F_HOCKY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MASV": {"type": ["string", "null"]},
+          "SOTC": {"type": ["string", "null"]},
+          "SOTIENDANGKYHOCPHAN": {"type": ["string", "null"]},
+          "SOTIENHOCLAI": {"type": ["string", "null"]},
+          "SOTIENBAOHIEM": {"type": ["string", "null"]},
+          "LOAIBAOHIEM": {"type": ["string", "null"]},
+          "PHITTHL": {"type": ["string", "null"]},
+          "HOCPHINO": {"type": ["string", "null"]},
+          "F_TENLOP": {"type": ["string", "null"]},
+          "MAKH": {"type": ["string", "null"]},
+          "TYLEGIAM": {"type": ["string", "null"]},
+          "SOTIENMIENGIAM": {"type": ["string", "null"]},
+          "F_HDDT": {"type": ["string", "null"]},
+          "SOTIENHOCPHANBT": {"type": ["string", "null"]},
+          "KHONGTHUBAOHIEM": {"type": ["string", "null"]},
+          "KHONGTHUPHITTHL": {"type": ["string", "null"]},
+          "SOTIENTREHAN": {"type": ["string", "null"]},
+          "SOTIENTHUA": {"type": ["string", "null"]},
+          "DOITUONG": {"type": ["string", "null"]},
+          "NGAYCAPNHAT": {"type": ["string", "null"]},
+          "SOTIENHOANTRA": {"type": ["string", "null"]},
+          "F_NAMHOC": {"type": ["string", "null"]},
+          "F_HOCKY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

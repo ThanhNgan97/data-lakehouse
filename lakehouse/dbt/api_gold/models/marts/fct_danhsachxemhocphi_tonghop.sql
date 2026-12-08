@@ -1,0 +1,32 @@
+{{ config(alias=var('danhsachxemhocphi_tonghop_alias', 'danhsachxemhocphi_tonghop')) }}
+
+select
+    "f_masv",
+    "sotc",
+    "sotiendangkyhocphan",
+    "sotienhoclai",
+    "sotienbaohiem",
+    "loaibaohiem",
+    "phitthl",
+    "hocphino",
+    "f_tenlop",
+    "makh",
+    "tylegiam",
+    "sotienmiengiam",
+    "f_hddt",
+    "sotienhocphanbt",
+    "khongthubaohiem",
+    "khongthuphitthl",
+    "sotientrehan",
+    "sotienthua",
+    "doituong",
+    "ngaycapnhat",
+    "sotienhoantra",
+    "f_namhoc",
+    "f_hocky",
+    record_id as source_record_id,
+    updated_at as source_updated_at,
+    _batch_id as source_batch_id,
+    _record_checksum as source_record_checksum,
+    cast(current_timestamp as timestamp(6) with time zone) as _gold_updated_at
+from {{ source('silver', 'danhsachxemhocphi_tonghop') }}

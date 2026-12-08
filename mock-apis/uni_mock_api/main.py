@@ -77,14 +77,16 @@ def read_table(
         raise HTTPException(503, "Database connection is not configured")
 
     snapshot_at = None
-    snapshot_value = os.getenv("UNI_MOCK_STDSV_SNAPSHOT_AT")
-    if table_name == "STDSV" and snapshot_value:
+    snapshot_value = os.getenv("UNI_MOCK_SNAPSHOT_AT")
+    if table_name == "STDSV":
+        snapshot_value = os.getenv("UNI_MOCK_STDSV_SNAPSHOT_AT") or snapshot_value
+    if snapshot_value:
         try:
             snapshot_at = datetime.fromisoformat(snapshot_value)
             if snapshot_at.utcoffset() is None:
                 raise ValueError("snapshot timezone is required")
         except ValueError as exc:
-            raise HTTPException(503, "Invalid STDSV snapshot timestamp") from exc
+            raise HTTPException(503, "Invalid snapshot timestamp") from exc
         if updated_after is not None:
             if updated_after.utcoffset() is None:
                 raise HTTPException(422, "updated_after must include a timezone")

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTDNG mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.ctdng"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MAKH",
+          "F_MANG",
+          "F_TENNG",
+          "F_TENNGVN",
+          "F_PTGIAMHP",
+          "F_MOCGD",
+          "F_TTNG",
+          "F_TENNGEG",
+          "F_DANHHIEU",
+          "F_MAKNG",
+          "F_SUPHAM",
+          "F_MABM",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MAKH": {"type": ["string", "null"]},
+          "F_MANG": {"type": ["string", "null"]},
+          "F_TENNG": {"type": ["string", "null"]},
+          "F_TENNGVN": {"type": ["string", "null"]},
+          "F_PTGIAMHP": {"type": ["string", "null"]},
+          "F_MOCGD": {"type": ["string", "null"]},
+          "F_TTNG": {"type": ["string", "null"]},
+          "F_TENNGEG": {"type": ["string", "null"]},
+          "F_DANHHIEU": {"type": ["string", "null"]},
+          "F_MAKNG": {"type": ["string", "null"]},
+          "F_SUPHAM": {"type": ["string", "null"]},
+          "F_MABM": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDR_KHUNG mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.cdr_khung"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "CDR_KHUNG_ID",
+          "F_MANG",
+          "F_KHOAHOC",
+          "F_HDDT",
+          "F_MAHEDT",
+          "CDR_PLO_ID",
+          "CDR_DIEN_GIAI_PLO_ND",
+          "CDR_DIEN_GIAI_PLO_ND_VN",
+          "CDR_KHUNG_PLO_TRONG_SO",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "CDR_KHUNG_ID": {"type": ["string", "null"]},
+          "F_MANG": {"type": ["string", "null"]},
+          "F_KHOAHOC": {"type": ["string", "null"]},
+          "F_HDDT": {"type": ["string", "null"]},
+          "F_MAHEDT": {"type": ["string", "null"]},
+          "CDR_PLO_ID": {"type": ["string", "null"]},
+          "CDR_DIEN_GIAI_PLO_ND": {"type": ["string", "null"]},
+          "CDR_DIEN_GIAI_PLO_ND_VN": {"type": ["string", "null"]},
+          "CDR_KHUNG_PLO_TRONG_SO": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

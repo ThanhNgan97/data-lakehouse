@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DGRL_TD_MUC_XEP_LOAI_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dgrl_td_muc_xep_loai_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "DGRL_TD_MUC_XEP_LOAI_ID",
+          "DGRL_TD_MUC_XEP_LOAI_MA",
+          "DGRL_TD_MUC_XEP_LOAI_TEN",
+          "DGRL_TD_MUC_XEP_LOAI_TEN_VN",
+          "DGRL_TD_MUC_XEP_LOAI_TU",
+          "DGRL_TD_MUC_XEP_LOAI_DEN",
+          "DGRL_TD_MUC_XEP_LOAI_DAT",
+          "F_NAM_HOC",
+          "F_HOC_KY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "DGRL_TD_MUC_XEP_LOAI_ID": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_MA": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_TEN": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_TEN_VN": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_TU": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_DEN": {"type": ["string", "null"]},
+          "DGRL_TD_MUC_XEP_LOAI_DAT": {"type": ["string", "null"]},
+          "F_NAM_HOC": {"type": ["string", "null"]},
+          "F_HOC_KY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

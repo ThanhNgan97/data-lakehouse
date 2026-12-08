@@ -30,6 +30,7 @@ services:
       - "127.0.0.1:8091:8000"
     environment:
       DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
+      UNI_MOCK_SNAPSHOT_AT: ${UNI_MOCK_SNAPSHOT_AT:-}
       UNI_MOCK_STDSV_SNAPSHOT_AT: ${UNI_MOCK_STDSV_SNAPSHOT_AT:-}
     networks:
       - lakehouse-network

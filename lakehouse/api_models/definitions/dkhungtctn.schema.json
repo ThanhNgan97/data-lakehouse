@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DKHUNGTCTN mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dkhungtctn"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MATCTN",
+          "F_MAMH",
+          "F_MHBB",
+          "F_MHTC",
+          "F_NHOM",
+          "F_NHOMC2",
+          "F_NHOMDK",
+          "F_HESO",
+          "F_HDDT",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MATCTN": {"type": ["string", "null"]},
+          "F_MAMH": {"type": ["string", "null"]},
+          "F_MHBB": {"type": ["string", "null"]},
+          "F_MHTC": {"type": ["string", "null"]},
+          "F_NHOM": {"type": ["string", "null"]},
+          "F_NHOMC2": {"type": ["string", "null"]},
+          "F_NHOMDK": {"type": ["string", "null"]},
+          "F_HESO": {"type": ["string", "null"]},
+          "F_HDDT": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

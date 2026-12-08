@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CKHOAHOC mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.ckhoahoc"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["F_KHOAHOC", "F_TENKHOAHOC", "F_NAMVAO", "F_HDDT", "record_id", "updated_at"],
+        "properties": {
+          "F_KHOAHOC": {"type": ["string", "null"]},
+          "F_TENKHOAHOC": {"type": ["string", "null"]},
+          "F_NAMVAO": {"type": ["string", "null"]},
+          "F_HDDT": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

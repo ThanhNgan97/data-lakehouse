@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTHDTHN mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.cthdthn"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["F_KHOI", "F_NAM", "F_HK", "F_STT", "F_MAMH", "F_MHBB", "F_MHCG", "F_MHTC", "record_id", "updated_at"],
+        "properties": {
+          "F_KHOI": {"type": ["string", "null"]},
+          "F_NAM": {"type": ["string", "null"]},
+          "F_HK": {"type": ["string", "null"]},
+          "F_STT": {"type": ["string", "null"]},
+          "F_MAMH": {"type": ["string", "null"]},
+          "F_MHBB": {"type": ["string", "null"]},
+          "F_MHCG": {"type": ["string", "null"]},
+          "F_MHTC": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

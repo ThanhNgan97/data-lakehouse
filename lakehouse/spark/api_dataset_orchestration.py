@@ -15,6 +15,7 @@ import json
 import os
 import sys
 from functools import partial
+from inspect import signature
 from pathlib import Path
 from typing import Any
 from urllib import request
@@ -535,6 +536,8 @@ def command_prepare_silver_candidate(
     """Write registered Silver data to a durable candidate without publishing."""
     batch_id = _latest_committed_batch_id(config.dataset)
     processor = _load_callable(str(config.silver_processor))
+    if "config" in signature(processor).parameters:
+        processor = partial(processor, config=config)
     branch = retry_stable_branch_name("gx_api_silver", config.dataset, run_id)
     root = os.getenv("GX_CANDIDATE_STATE_ROOT", "/opt/airflow/logs/gx-candidates")
     state_file = candidate_state_path(root, config.dataset, run_id)

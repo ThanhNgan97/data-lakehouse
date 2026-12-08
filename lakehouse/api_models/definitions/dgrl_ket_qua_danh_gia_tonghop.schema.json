@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DGRL_KET_QUA_DANH_GIA_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dgrl_ket_qua_danh_gia_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "DGRL_KET_QUA_DANH_GIA_ID",
+          "F_MASV",
+          "DGRL_PHIEU_DANH_GIA_ID",
+          "DGRL_TU_DIEN_TIEU_CHI_ID",
+          "DGRL_KET_QUA_DG_DIEM_SV",
+          "DGRL_KET_QUA_DG_FILE_MINH_CHU",
+          "DGRL_KET_QUA_DG_DIEM_LOP",
+          "DGRL_KET_QUA_DG_DIEM_DV",
+          "DGRL_KET_QUA_DG_DIEM_TRUONG",
+          "DGRL_KET_QUA_DG_DIEM_TONG_HOP",
+          "DGRL_KET_QUA_DG_FILE_TYPE",
+          "DGRL_KET_QUA_DG_FILE_SIZE",
+          "DGRL_KET_QUA_DG_DIEM_DAT",
+          "DGRL_KET_QUA_DG_GHI_CHU",
+          "DGRL_KET_QUA_DG_FILE_EXT",
+          "DGRL_KET_QUA_DIEM_SV_TMP",
+          "DGRL_KET_QUA_DIEM_LOP_TMP",
+          "DGRL_KET_QUA_DIEM_TH_TMP",
+          "F_NAM_HOC",
+          "F_HOC_KY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "DGRL_KET_QUA_DANH_GIA_ID": {"type": ["string", "null"]},
+          "F_MASV": {"type": ["string", "null"]},
+          "DGRL_PHIEU_DANH_GIA_ID": {"type": ["string", "null"]},
+          "DGRL_TU_DIEN_TIEU_CHI_ID": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_SV": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_FILE_MINH_CHU": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_LOP": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_DV": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_TRUONG": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_TONG_HOP": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_FILE_TYPE": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_FILE_SIZE": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_DIEM_DAT": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_GHI_CHU": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_FILE_EXT": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DIEM_SV_TMP": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DIEM_LOP_TMP": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DIEM_TH_TMP": {"type": ["string", "null"]},
+          "F_NAM_HOC": {"type": ["string", "null"]},
+          "F_HOC_KY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

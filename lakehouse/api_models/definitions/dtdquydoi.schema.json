@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DTDQUYDOI mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dtdquydoi"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_DIEM10L",
+          "F_DIEM10H",
+          "F_DIEM4",
+          "F_DIEMCHU",
+          "F_GHICHU",
+          "F_ID",
+          "F_USER",
+          "F_HDDT",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_DIEM10L": {"type": ["string", "null"]},
+          "F_DIEM10H": {"type": ["string", "null"]},
+          "F_DIEM4": {"type": ["string", "null"]},
+          "F_DIEMCHU": {"type": ["string", "null"]},
+          "F_GHICHU": {"type": ["string", "null"]},
+          "F_ID": {"type": ["string", "null"]},
+          "F_USER": {"type": ["string", "null"]},
+          "F_HDDT": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

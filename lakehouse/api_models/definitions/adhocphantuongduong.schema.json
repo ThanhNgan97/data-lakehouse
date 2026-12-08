@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ADHOCPHANTUONGDUONG mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.adhocphantuongduong"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["MANHOM", "TENNHOM", "F_MAMH", "NHHK", "record_id", "updated_at"],
+        "properties": {
+          "MANHOM": {"type": ["string", "null"]},
+          "TENNHOM": {"type": ["string", "null"]},
+          "F_MAMH": {"type": ["string", "null"]},
+          "NHHK": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

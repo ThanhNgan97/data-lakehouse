@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DGRL_KQ_CAP_TH_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dgrl_kq_cap_th_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MASV",
+          "DGRL_PHIEU_DANH_GIA_ID",
+          "DGRL_TU_DIEN_TIEU_CHI_ID",
+          "DGRL_KQ_CAP_TH_HE_THONG",
+          "DGRL_KQ_CAP_TH_SV",
+          "DGRL_KQ_CAP_TH_LOP",
+          "DGRL_KQ_CAP_TH_DAT",
+          "F_NAM_HOC",
+          "F_HOC_KY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MASV": {"type": ["string", "null"]},
+          "DGRL_PHIEU_DANH_GIA_ID": {"type": ["string", "null"]},
+          "DGRL_TU_DIEN_TIEU_CHI_ID": {"type": ["string", "null"]},
+          "DGRL_KQ_CAP_TH_HE_THONG": {"type": ["string", "null"]},
+          "DGRL_KQ_CAP_TH_SV": {"type": ["string", "null"]},
+          "DGRL_KQ_CAP_TH_LOP": {"type": ["string", "null"]},
+          "DGRL_KQ_CAP_TH_DAT": {"type": ["string", "null"]},
+          "F_NAM_HOC": {"type": ["string", "null"]},
+          "F_HOC_KY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

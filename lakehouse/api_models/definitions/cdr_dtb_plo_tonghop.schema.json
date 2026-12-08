@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDR_DTB_PLO_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.cdr_dtb_plo_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["F_MASV", "CDR_PLO_ID", "CDR_DTB_PLO_DIEM", "F_MHDIEM", "F_NAM_HOC", "F_HOC_KY", "record_id", "updated_at"],
+        "properties": {
+          "F_MASV": {"type": ["string", "null"]},
+          "CDR_PLO_ID": {"type": ["string", "null"]},
+          "CDR_DTB_PLO_DIEM": {"type": ["string", "null"]},
+          "F_MHDIEM": {"type": ["string", "null"]},
+          "F_NAM_HOC": {"type": ["string", "null"]},
+          "F_HOC_KY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

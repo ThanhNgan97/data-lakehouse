@@ -1,4 +1,4 @@
-"""Replace the isolated Silver snapshot with the current STDSV extract."""
+"""Replace an isolated Silver snapshot with the current extract."""
 
 from pyspark.sql import functions as F
 
@@ -8,9 +8,15 @@ from nessie_catalog_utils import create_branch, use_branch, use_main
 
 
 def prepare_stdsv(spark, batch_id, *, merge_to_main, candidate_branch):
+    return prepare_snapshot(
+        spark, batch_id, config=get_dataset_config("education.stdsv"),
+        merge_to_main=merge_to_main, candidate_branch=candidate_branch,
+    )
+
+
+def prepare_snapshot(spark, batch_id, *, config, merge_to_main, candidate_branch):
     if merge_to_main or not candidate_branch:
-        raise ValueError("STDSV requires a governed candidate branch")
-    config = get_dataset_config("education.stdsv")
+        raise ValueError("Snapshot replacement requires a governed candidate branch")
     path = f"s3a://{S3_BUCKET_NAME}/{config.bronze_prefix}batch_id={batch_id}/data.parquet"
     use_main(spark)
     create_branch(spark, candidate_branch, from_ref="main")

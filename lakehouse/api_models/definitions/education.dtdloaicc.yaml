@@ -1,0 +1,36 @@
+dataset_id: education.dtdloaicc
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: dtdloaicc.schema.json
+bronze_prefix: bronze/api/education/dtdloaicc/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [MALOAICC, TENLOAICC, DIEMDAT]
+business_key: [record_id]
+silver_table: lakehouse.silver.dtdloaicc
+quarantine_table: lakehouse.silver.dtdloaicc_quarantine
+fields:
+  - {name: MALOAICC, type: string, nullable: true}
+  - {name: TENLOAICC, type: string, nullable: true}
+  - {name: DIEMDAT, type: string, nullable: true}
+  - {name: THANGDIEMXET, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  MALOAICC: MALOAICC
+  TENLOAICC: TENLOAICC
+  DIEMDAT: DIEMDAT
+  THANGDIEMXET: THANGDIEMXET
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_dtdloaicc
+gold_table: lakehouse.gold.dtdloaicc
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    dtdloaicc: dtdloaicc_alias
+  expected_models: [fct_dtdloaicc]
+  expected_tests: [dtdloaicc_grain]

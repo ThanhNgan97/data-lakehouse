@@ -253,6 +253,7 @@ class HttpAdapter:
         validate_payload: PayloadValidator | None = None,
         record_id_field: str | None = None,
         consistency_fields: tuple[str, ...] = (),
+        first_page_only: bool = False,
     ) -> dict[str, Any]:
 
         parts = urlsplit(
@@ -449,8 +450,12 @@ class HttpAdapter:
                 "HTTP_PAGE="
                 f"{page_number}"
                 f"|records={len(page_records)}"
-                f"|has_more={not decision.done}"
+                f"|has_more={not decision.done}",
+                flush=True,
             )
+
+            if first_page_only:
+                return payload
 
             if decision.done:
                 break

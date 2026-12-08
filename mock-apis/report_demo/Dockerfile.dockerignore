@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/student_report.py
+!mock-apis/
+!mock-apis/report_demo/
+!mock-apis/report_demo/Dockerfile
+!mock-apis/report_demo/main.py
+!mock-apis/report_demo/index.html
+!mock-apis/report_demo/requirements.txt

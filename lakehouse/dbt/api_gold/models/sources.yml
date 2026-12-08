@@ -1,5 +1,10 @@
 version: 2
 sources:
+  - name: published_gold
+    database: "{{ env_var('DBT_TARGET_CATALOG', 'lakehouse') }}"
+    schema: gold
+    tables:
+      - name: ctdng
   - name: silver
     database: "{{ env_var('DBT_TARGET_CATALOG', 'lakehouse') }}"
     schema: silver

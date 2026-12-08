@@ -34,3 +34,15 @@ services:
       UNI_MOCK_STDSV_SNAPSHOT_AT: ${UNI_MOCK_STDSV_SNAPSHOT_AT:-}
     networks:
       - lakehouse-network
+
+  postgres-report-demo:
+    profiles: [report-demo]
+    build:
+      context: .
+      dockerfile: mock-apis/report_demo/Dockerfile
+    ports:
+      - "127.0.0.1:8092:8000"
+    environment:
+      DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
+    networks:
+      - lakehouse-network

@@ -194,13 +194,18 @@ def _checkpoint_store(source_id=None):
     return OzoneCheckpointStore(prefix=f"metadata/api_ingestion_checkpoints/source_id={int(source_id)}")
 
 
-def _fetch_configured_payload(api_url, *, dataset, api_key, updated_after, options, **kwargs):
+def _fetch_configured_payload(
+    api_url, *, dataset, api_key, updated_after, options, first_page_only=False, **kwargs
+):
     config = get_dataset_config(dataset)
     if not options:
         return fetch_http_api_payload(
             api_url, dataset=dataset, api_key=api_key, updated_after=updated_after, **kwargs
         )
-    payload = fetch_source(api_url, api_key, options, model=config, updated_after=updated_after)
+    payload = fetch_source(
+        api_url, api_key, options, model=config, updated_after=updated_after,
+        page_limit=kwargs.get("page_limit", 500), first_page_only=first_page_only,
+    )
     validate_contract(payload, config)
     ids = [row[config.record_id_field] for row in payload["data"]]
     if len(set(ids)) != len(ids):
@@ -239,14 +244,17 @@ def command_api_preflight(
     url = source_url_override or source_api_url(config)
     source_options = source_options or json.loads(os.getenv("SOURCE_OPTIONS", "{}"))
     source_checkpoint_id = source_checkpoint_id or os.getenv("SOURCE_CHECKPOINT_ID")
+    sample_page = source_options.get("pagination_mode") in {"cursor", "page", "offset"}
 
     result = fetch_incremental_payload(
         url,
         dataset=config.dataset,
         api_key=_api_key() if source_api_key_override is None else source_api_key_override,
         **({"checkpoint_store": _checkpoint_store(source_checkpoint_id)} if source_checkpoint_id else {}),
-        **({"fetch_payload": partial(_fetch_configured_payload, options=source_options)} if source_options else {}),
-        page_limit=500,
+        **({"fetch_payload": partial(
+            _fetch_configured_payload, options=source_options, first_page_only=sample_page,
+        )} if source_options else {}),
+        page_limit=1 if sample_page else 500,
         timeout_seconds=30,
     )
 
@@ -255,8 +263,8 @@ def command_api_preflight(
     print(f"SOURCE_API_PATH={config.source_api_path}")
     print("SOURCE_ENDPOINT_REACHABLE=True")
     print(
-        f"SOURCE_RECORD_COUNT="
-        f"{result.fetched_count}"
+        ("SOURCE_SAMPLE_RECORD_COUNT=" if sample_page else "SOURCE_RECORD_COUNT=")
+        + str(result.fetched_count)
     )
     print(
         "UPDATED_AFTER="

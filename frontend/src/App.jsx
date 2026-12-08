@@ -15,6 +15,7 @@ import UserDatabase from "./pages/UserDatabase";
 import UserSourcePending from "./pages/UserSourcePending";
 import Landing from "./pages/Landing";
 import ApiConnection from "./pages/ApiConnection";
+import StudentReports from "./pages/StudentReports";
 
 // Axios global 401 interceptor — tự động logout khi token hết hạn
 axios.interceptors.response.use(
@@ -56,6 +57,7 @@ function App() {
 
         <Route path="/user/file" element={token ? <UserUpload /> : <Navigate to="/login" />} />
         <Route path="/user/api" element={token ? <ApiConnection /> : <Navigate to="/login" />} />
+        <Route path="/user/reports" element={token ? <StudentReports /> : <Navigate to="/login" />} />
         {/* <Route path="/user/database" element={token ? <UserSourcePending name="Database" /> : <Navigate to="/login" />} /> */}
         {/* <Route path="/user/api" element={token ? <UserSourcePending name="API" /> : <Navigate to="/login" />} /> */}
         <Route path="/user/database" element={token ? <UserDatabase /> : <Navigate to="/login" />} />

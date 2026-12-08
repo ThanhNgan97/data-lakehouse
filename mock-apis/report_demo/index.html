@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo PostgreSQL</title>
+<style>
+  body { background: #f5f7fa; color: #172438; font: 16px/1.55 system-ui; margin: 0; }
+  main { margin: 8vh auto; max-width: 40rem; padding: 2rem; background: white; border: 1px solid #d9e0ea; border-radius: 1rem; }
+  form { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; }
+  label { display: grid; gap: .3rem; flex: 1 0 9rem; }
+  input, button { padding: .65rem; font: inherit; border: 1px solid #a9b8cc; border-radius: .4rem; }
+  button { background: #184da0; color: white; cursor: pointer; }
+  button:disabled { opacity: .55; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; }
+  dd { font-variant-numeric: tabular-nums; margin: 0; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Cơ cấu sinh viên theo ngành và khóa</h1>
+  <p>PostgreSQL tổng hợp dữ liệu khi xuất báo cáo.</p>
+  <form>
+    <label>Mã ngành <input name="ma_nganh" maxlength="100"></label>
+    <label>Mã khóa <input name="ma_khoa" maxlength="100"></label>
+    <button type="submit">Xuất Excel</button>
+  </form>
+  <p id="status" role="status"></p>
+  <dl hidden>
+    <dt>Truy vấn</dt><dd id="query"></dd>
+    <dt>Tạo Excel</dt><dd id="excel"></dd>
+    <dt>Tổng phía server</dt><dd id="total"></dd>
+    <dt>Từ lúc bấm đến khi nhận file</dt><dd id="download"></dd>
+  </dl>
+</main>
+<script>
+  const form = document.querySelector('form');
+  const status = document.querySelector('#status');
+  const timings = document.querySelector('dl');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    timings.hidden = true;
+    status.textContent = 'Đang xuất báo cáo…';
+    const started = performance.now();
+    try {
+      const response = await fetch('/reports/student-composition.xlsx?' + new URLSearchParams(new FormData(form)));
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Không thể xuất báo cáo.');
+      }
+      const blob = await response.blob();
+      const download = performance.now() - started;
+      const server = Object.fromEntries(
+        [...(response.headers.get('Server-Timing') || '').matchAll(/(query|excel|total);dur=([\d.]+)/g)]
+          .map(([, name, ms]) => [name, Number(ms)])
+      );
+      for (const [name, ms] of Object.entries({ ...server, download })) {
+        document.getElementById(name).textContent = ms.toFixed(2) + ' ms';
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'co-cau-sinh-vien.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      timings.hidden = false;
+      status.textContent = 'Đã nhận file Excel.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>

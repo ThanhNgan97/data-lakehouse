@@ -161,6 +161,7 @@ toml==0.10.2
 tomlkit==0.15.0
 tqdm==4.68.4
 trino==0.338.0
+xlsxwriter==3.2.9
 typing-inspect==0.9.0
 typing-inspection==0.4.2
 typing_extensions==4.16.0

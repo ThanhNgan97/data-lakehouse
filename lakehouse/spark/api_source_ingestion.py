@@ -11,7 +11,7 @@ from http_adapter import HttpAdapter
 from pagination import CursorPagination, OffsetLimitPagination, PageLimitPagination
 
 
-def fetch_source(url, token, options, *, model=None, updated_after=None):
+def fetch_source(url, token, options, *, model=None, updated_after=None, page_limit=500, first_page_only=False):
     path = options.get("records_path", "")
     mode = options.get("pagination_mode", "cursor" if model else "none")
     mapping = options.get("field_mapping", {})
@@ -48,8 +48,11 @@ def fetch_source(url, token, options, *, model=None, updated_after=None):
         "page": PageLimitPagination,
         "offset": OffsetLimitPagination,
     }[mode]
-    adapter = HttpAdapter(url, api_key=token, updated_after=updated_after, pagination_strategy=strategy())
-    return adapter.fetch(normalize_payload=normalize)
+    adapter = HttpAdapter(
+        url, api_key=token, updated_after=updated_after,
+        page_limit=page_limit, pagination_strategy=strategy(),
+    )
+    return adapter.fetch(normalize_payload=normalize, first_page_only=first_page_only)
 
 
 def ingest_unregistered():

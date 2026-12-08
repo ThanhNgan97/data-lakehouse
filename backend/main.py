@@ -22,6 +22,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Server-Timing"],
 )
 
 # Authentication
@@ -37,6 +38,8 @@ app.include_router(url_import.router, prefix="/api", tags=["URL Import"])
 
 from api.routes import api_sources
 app.include_router(api_sources.router, prefix="/api", tags=["API Sources"])
+from api.routes import reports
+app.include_router(reports.router, prefix="/api", tags=["Reports"])
 # Database source onboarding + db-provisioner distribution
 from api.routes import database
 app.include_router(database.router, prefix="/api", tags=["Database Sources"])

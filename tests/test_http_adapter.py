@@ -94,6 +94,17 @@ class HttpAdapterTests(
     unittest.TestCase
 ):
 
+    def test_first_page_only_keeps_cursor_without_fetching_next_page(self):
+        adapter = HttpAdapter("http://example.test/data", page_limit=1)
+        first_page = page([{"id": "1"}], has_more=True, next_cursor="page-2")
+
+        with patch("http_adapter.urlopen", return_value=response(first_page)) as opened:
+            payload = adapter.fetch(first_page_only=True)
+
+        opened.assert_called_once()
+        self.assertEqual(request_query(opened.call_args.args[0]), {"limit": ["1"]})
+        self.assertEqual(payload, first_page)
+
     def test_http_200_returns_records(self):
 
         adapter = HttpAdapter(

@@ -80,6 +80,8 @@ def read_table(
     snapshot_value = os.getenv("UNI_MOCK_SNAPSHOT_AT")
     if table_name == "STDSV":
         snapshot_value = os.getenv("UNI_MOCK_STDSV_SNAPSHOT_AT") or snapshot_value
+    elif table_name == "DIEMNOHP_TONGHOP":
+        snapshot_value = os.getenv("UNI_MOCK_DIEMNOHP_SNAPSHOT_AT") or snapshot_value
     if snapshot_value:
         try:
             snapshot_at = datetime.fromisoformat(snapshot_value)

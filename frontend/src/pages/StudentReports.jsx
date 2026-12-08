@@ -3,6 +3,18 @@ import axios from "axios";
 import UserTopNavigation from "../components/UserTopNavigation";
 
 const API_URL = "/api";
+const reports = {
+  "course-results": {
+    title: "Kết quả học phần theo năm học và học kỳ",
+    filename: "ket-qua-hoc-phan.xlsx",
+    fields: [["nam_hoc", "Năm học"], ["hoc_ky", "Học kỳ"], ["ma_hoc_phan", "Mã học phần"]],
+  },
+  "student-composition": {
+    title: "Cơ cấu sinh viên theo ngành và khóa",
+    filename: "co-cau-sinh-vien.xlsx",
+    fields: [["ma_nganh", "Mã ngành"], ["ma_khoa", "Mã khóa"]],
+  },
+};
 
 const timingLabels = [
   ["query", "Truy vấn"],
@@ -12,9 +24,11 @@ const timingLabels = [
 ];
 
 export default function StudentReports() {
+  const [selected, setSelected] = useState("course-results");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [timings, setTimings] = useState(null);
+  const report = reports[selected];
 
   async function exportExcel(event) {
     event.preventDefault();
@@ -24,7 +38,7 @@ export default function StudentReports() {
     setTimings(null);
     const started = performance.now();
     try {
-      const response = await axios.get(`${API_URL}/reports/student-composition.xlsx`, {
+      const response = await axios.get(`${API_URL}/reports/${selected}.xlsx`, {
         params: filters,
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         responseType: "blob",
@@ -37,7 +51,7 @@ export default function StudentReports() {
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "co-cau-sinh-vien.xlsx";
+      link.download = report.filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setTimings({ ...server, download });
@@ -57,10 +71,21 @@ export default function StudentReports() {
       <UserTopNavigation />
       <main className="mx-auto max-w-3xl px-4 py-12">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-          <h1 className="text-2xl font-bold">Cơ cấu sinh viên theo ngành và khóa</h1>
+          <h1 className="text-2xl font-bold">{report.title}</h1>
           <p className="mt-2 text-slate-600">Xuất số liệu đã được tổng hợp ở Gold.</p>
-          <form onSubmit={exportExcel} className="mt-6 flex flex-wrap items-end gap-4">
-            {[["ma_nganh", "Mã ngành"], ["ma_khoa", "Mã khóa"]].map(([name, label]) => (
+          <label className="mt-6 grid max-w-sm gap-1 text-sm font-medium">
+            Loại báo cáo
+            <select value={selected} disabled={pending} className="rounded-lg border border-slate-300 px-3 py-2.5"
+              onChange={(event) => {
+                setSelected(event.target.value);
+                setError("");
+                setTimings(null);
+              }}>
+              {Object.entries(reports).map(([key, item]) => <option key={key} value={key}>{item.title}</option>)}
+            </select>
+          </label>
+          <form key={selected} onSubmit={exportExcel} className="mt-6 flex flex-wrap items-end gap-4">
+            {report.fields.map(([name, label]) => (
               <label key={name} className="grid min-w-36 flex-1 gap-1 text-sm font-medium">
                 {label}
                 <input name={name} maxLength={100} className="rounded-lg border border-slate-300 px-3 py-2.5" />

@@ -31,12 +31,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--postgres", default="http://127.0.0.1:8092")
     parser.add_argument("--lakehouse", default="http://127.0.0.1:8001")
+    parser.add_argument("--report", choices=("course-results", "student-composition"), default="course-results")
+    parser.add_argument("--nam-hoc")
+    parser.add_argument("--hoc-ky")
+    parser.add_argument("--ma-hoc-phan")
     parser.add_argument("--ma-nganh")
     parser.add_argument("--ma-khoa")
     args = parser.parse_args()
-    filters = {key: value for key, value in {
-        "ma_nganh": args.ma_nganh, "ma_khoa": args.ma_khoa,
-    }.items() if value}
+    valid_fields = {
+        "course-results": ("nam_hoc", "hoc_ky", "ma_hoc_phan"),
+        "student-composition": ("ma_nganh", "ma_khoa"),
+    }[args.report]
+    filter_names = ("nam_hoc", "hoc_ky", "ma_hoc_phan", "ma_nganh", "ma_khoa")
+    filters = {key: getattr(args, key) for key in filter_names if getattr(args, key)}
+    if filters.keys() - set(valid_fields):
+        parser.error("Bộ lọc không thuộc loại báo cáo đã chọn.")
     api = args.lakehouse.rstrip("/") + "/api"
     credentials = urlencode({
         "username": input("Tài khoản Lakehouse: "),
@@ -45,7 +54,7 @@ def main():
     with urlopen(Request(api + "/login", data=credentials), timeout=15) as response:
         token = json.load(response)["access_token"]
 
-    path = "/reports/student-composition.xlsx"
+    path = f"/reports/{args.report}.xlsx"
     samples = {"PostgreSQL": [], "Lakehouse": []}
     print("Lượt  Luồng        Truy vấn    Excel    Server    Nhận file (ms)")
     for attempt in range(1, 6):

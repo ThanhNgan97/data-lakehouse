@@ -8,7 +8,7 @@ from trino.exceptions import Error
 
 from api.dependencies import get_current_user
 from api.routes.pipeline_preview import TRINO_CATALOG, TRINO_HOST, TRINO_PORT, TRINO_USER
-from student_report import REPORT_PATH, export_report
+from student_report import COURSE_REPORT_PATH, REPORT_PATH, export_course_report, export_report
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,4 +34,19 @@ def download_student_report(
         logger.warning("Gold student report query failed (%s)", type(exc).__name__)
         raise HTTPException(
             503, "Chưa đọc được bảng báo cáo Gold. Kiểm tra trạng thái publish và kết nối Trino."
+        ) from exc
+
+
+@router.get(COURSE_REPORT_PATH, dependencies=[Depends(get_current_user)])
+def download_course_report(
+    nam_hoc: Annotated[str, Query(max_length=100)] = "",
+    hoc_ky: Annotated[str, Query(max_length=100)] = "",
+    ma_hoc_phan: Annotated[str, Query(max_length=100)] = "",
+):
+    try:
+        return export_course_report(fetch_gold, nam_hoc, hoc_ky, ma_hoc_phan)
+    except (Error, OSError) as exc:
+        logger.warning("Gold course report query failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            503, "Chưa đọc được báo cáo học phần Gold. Kiểm tra trạng thái publish và kết nối Trino."
         ) from exc

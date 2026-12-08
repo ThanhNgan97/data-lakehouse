@@ -1,4 +1,5 @@
 import io
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -7,7 +8,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from student_report import export_report, report_query
+from student_report import course_report_query, export_course_report, export_report, report_query
 
 
 def test_report_queries_and_workbook_match():
@@ -59,3 +60,63 @@ def test_report_queries_and_workbook_match():
         assert not database.execute(checks).fetchall()
         database.execute("insert into public.CTDNG values ('001 ', 'K1', 'Duplicate')")
         assert ("Duplicate normalized CTDNG key",) in database.execute(checks).fetchall()
+
+
+def test_course_report_aggregates_and_export_match():
+    dbt = ROOT / "lakehouse/dbt/api_gold"
+    grade_sql = (dbt / "macros/course_grade.sql").read_text(encoding="utf-8").splitlines()[1:-1]
+    parsed_grade = "\n".join(grade_sql).replace("{{ value }}", "diem")
+
+    def compile_sql(path):
+        return (dbt / path).read_text(encoding="utf-8").split("\n", 1)[1].replace(
+            "{{ ref('fct_diemnohp_tonghop') }}", "public.DIEMNOHP_TONGHOP"
+        ).replace("{{ source('published_gold', 'ctdmh') }}", "public.CTDMH").replace(
+            "{{ course_grade('diem') }}", parsed_grade
+        ).replace("{{ ref('agg_diemnohp_ket_qua_hoc_phan') }}", "main.course_output")
+
+    with sqlite3.connect(":memory:") as database:
+        database.create_function("regexp_like", 2, lambda value, pattern: bool(value and re.search(pattern, value)))
+        database.create_function("regexp_replace", 3, lambda value, pattern, repl: (
+            None if value is None else re.sub(pattern, repl, value)
+        ))
+        database.executescript("""
+            attach database ':memory:' as public;
+            create table public.DIEMNOHP_TONGHOP (
+                F_NAM_HOC text, F_HOC_KY text, F_MAMH text, F_MASV text, F_DIEM text
+            );
+            create table public.CTDMH (F_MAMH text, F_TENMHVN text);
+            insert into public.DIEMNOHP_TONGHOP values
+                ('2026', '1', 'HP1', 'SV1', ' 08,5 '), ('2026', '1', 'HP1', 'SV1', '7'),
+                ('2026', '1', 'HP1', 'SV2', '10'), ('2026', '1', 'HP1', '', ''),
+                ('2026', '1', 'HP1', 'SV3', '10,001'), ('2026', '1', 'HP1', 'SV4', 'bad'),
+                ('2026', '2', 'HP2', 'SV1', null), ('2026', '1', 'HP3', 'SV2', '.5'),
+                ('2026', '1', null, 'SV5', '0');
+            insert into public.CTDMH values
+                ('HP1', 'Môn A'), (' HP1 ', 'Môn A'), ('HP1', 'Môn B'), ('HP2', '');
+        """)
+        database.execute("create table course_output as " + compile_sql("models/marts/agg_diemnohp_ket_qua_hoc_phan.sql"))
+
+        def postgres(sql, values):
+            return database.execute(sql.replace("%s", "?"), values).fetchall()
+
+        def gold(sql, values):
+            return database.execute(sql.replace("lakehouse.gold.diemnohp_ket_qua_hoc_phan", "course_output"), values).fetchall()
+
+        rows = gold(*course_report_query("2026", "1", "HP1"))
+        assert rows == [("2026", "1", "HP1", "Tên học phần không nhất quán", 6, 3, 3, 4, 25.5, 8.5)]
+        assert gold(*course_report_query("2026", "2", "HP2")) == [
+            ("2026", "2", "HP2", "Chưa có tên học phần", 1, 0, 1, 1, None, None)
+        ]
+        assert gold(*course_report_query("", "", "HP3"))[0][3] == "Chưa khớp danh mục"
+        for filters in (("", "", ""), ("2026", "1", "HP1"), ("", "", "' OR 1=1 --")):
+            baseline = export_course_report(postgres, *filters, postgres=True)
+            lakehouse = export_course_report(gold, *filters)
+            assert "ket-qua-hoc-phan.xlsx" in lakehouse.headers["content-disposition"]
+            with ZipFile(io.BytesIO(baseline.body)) as left, ZipFile(io.BytesIO(lakehouse.body)) as right:
+                for name in ("xl/worksheets/sheet1.xml", "xl/sharedStrings.xml"):
+                    assert left.read(name) == right.read(name)
+
+        checks = compile_sql("tests/diemnohp_report_reconciliation.sql")
+        assert database.execute(checks).fetchall() == []
+        database.execute("update course_output set tong_diem = 0 where ma_hoc_phan = 'HP1'")
+        assert ("Report differs from grade detail",) in database.execute(checks).fetchall()

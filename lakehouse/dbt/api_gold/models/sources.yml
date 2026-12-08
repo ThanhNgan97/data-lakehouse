@@ -5,6 +5,7 @@ sources:
     schema: gold
     tables:
       - name: ctdng
+      - name: ctdmh
   - name: silver
     database: "{{ env_var('DBT_TARGET_CATALOG', 'lakehouse') }}"
     schema: silver

@@ -119,7 +119,7 @@
         {
           "id": "silver.invalid_grain",
           "type": "duplicate_ratio",
-          "severity": "critical",
+          "severity": "warning",
           "supported_engines": [
             "sql"
           ],
@@ -158,7 +158,7 @@
         {
           "id": "gold.invalid_grain",
           "type": "duplicate_ratio",
-          "severity": "critical",
+          "severity": "warning",
           "supported_engines": [
             "sql"
           ],

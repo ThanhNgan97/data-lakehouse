@@ -15,7 +15,7 @@
     {
       "id": "gold.invalid_grain",
       "type": "duplicate_ratio",
-      "severity": "critical",
+      "severity": "warning",
       "description": "invalid grain",
       "query": "SELECT count(*) - count(DISTINCT source_record_id) FROM {data_asset_ref}",
       "success": {

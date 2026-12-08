@@ -2193,6 +2193,17 @@ def _build_layout_categorical_distribution(
     )
     charts.append((bar_sub, bar_sub_uuid))
 
+    if "total_records" not in valid_cols:
+        row_count_charts = [kpi_cnt, kpi_cat1, kpi_cat2, pie_1, bar_2, pie_3, bar_sub]
+        if not primary_eval_metric:
+            row_count_charts.append(kpi_rate)
+        for chart in row_count_charts:
+            params = chart["params"]
+            if "metrics" in params:
+                params["metrics"] = ["count"]
+            else:
+                params["metric"] = "count"
+
     # HÀNG 4: DETAIL TABLE (Width 12 - Ở cuối cùng)
     all_cols = [c for c in valid_cols if not c.startswith("_")]
     table_chart, table_uuid = build_chart_table(

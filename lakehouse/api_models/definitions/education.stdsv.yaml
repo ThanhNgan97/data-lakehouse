@@ -46,6 +46,8 @@ silver_processor: spark_stdsv_to_silver:prepare_stdsv
 silver_kubernetes: true
 dbt_selector: fct_stdsv
 gold_table: lakehouse.gold.stdsv
+dashboard_slug: auto-stdsv
+superset_dimensions: [f_mang, f_makh, f_tenlop, f_hdien]
 gx_contract_version: 1.0.0
 dbt:
   outputs:

@@ -651,7 +651,7 @@ def provision_superset_dashboard_task(**context):
                     target_gold_table=definition["gold_table"],
                     dimension_columns=dimensions,
                     dashboard_archetype="categorical_distribution",
-                    reasoning="Published student course results snapshot",
+                    reasoning=f"Published API dataset {model.dataset_id}",
                 ),
                 output_dir=Path("/opt/airflow/spark/.generated_exports"),
                 superset_url="http://superset:8088",

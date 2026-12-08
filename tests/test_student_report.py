@@ -82,13 +82,13 @@ def test_course_report_aggregates_and_export_match():
         database.executescript("""
             attach database ':memory:' as public;
             create table public.DIEMNOHP_TONGHOP (
-                F_NAM_HOC text, F_HOC_KY text, F_MAMH text, F_MASV text, F_DIEM text
+                F_NAM_HOC text, F_HOC_KY text, F_MAMH text, F_MASV text, F_DIEM4 text
             );
             create table public.CTDMH (F_MAMH text, F_TENMHVN text);
             insert into public.DIEMNOHP_TONGHOP values
-                ('2026', '1', 'HP1', 'SV1', ' 08,5 '), ('2026', '1', 'HP1', 'SV1', '7'),
-                ('2026', '1', 'HP1', 'SV2', '10'), ('2026', '1', 'HP1', '', ''),
-                ('2026', '1', 'HP1', 'SV3', '10,001'), ('2026', '1', 'HP1', 'SV4', 'bad'),
+                ('2026', '1', 'HP1', 'SV1', ' 02,5 '), ('2026', '1', 'HP1', 'SV1', '4'),
+                ('2026', '1', 'HP1', 'SV2', '4,0'), ('2026', '1', 'HP1', '', ''),
+                ('2026', '1', 'HP1', 'SV3', '4,001'), ('2026', '1', 'HP1', 'SV4', 'bad'),
                 ('2026', '2', 'HP2', 'SV1', null), ('2026', '1', 'HP3', 'SV2', '.5'),
                 ('2026', '1', null, 'SV5', '0');
             insert into public.CTDMH values
@@ -103,7 +103,7 @@ def test_course_report_aggregates_and_export_match():
             return database.execute(sql.replace("lakehouse.gold.diemnohp_ket_qua_hoc_phan", "course_output"), values).fetchall()
 
         rows = gold(*course_report_query("2026", "1", "HP1"))
-        assert rows == [("2026", "1", "HP1", "Tên học phần không nhất quán", 6, 3, 3, 4, 25.5, 8.5)]
+        assert rows == [("2026", "1", "HP1", "Tên học phần không nhất quán", 6, 3, 3, 4, 10.5, 3.5)]
         assert gold(*course_report_query("2026", "2", "HP2")) == [
             ("2026", "2", "HP2", "Chưa có tên học phần", 1, 0, 1, 1, None, None)
         ]

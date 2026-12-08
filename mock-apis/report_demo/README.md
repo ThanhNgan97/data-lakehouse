@@ -24,7 +24,7 @@ quả học phần**. Dùng bộ chọn để mở báo cáo **Cơ cấu sinh vi
    FROM lakehouse.gold.diemnohp_ket_qua_hoc_phan;
    ```
 
-Điểm hợp lệ nằm trong khoảng 0–10. Tổng và trung bình để trống nếu nhóm không có
+Điểm lấy từ `F_DIEM4` và hợp lệ trong khoảng 0–4. Tổng và trung bình để trống nếu nhóm không có
 điểm hợp lệ. Điểm trung bình trên Excel làm tròn hai chữ số. Khi đối chiếu nhiều
 nhóm, tính trung bình chung từ tổng điểm chia tổng số điểm hợp lệ.
 
@@ -72,6 +72,7 @@ xen kẽ và xác minh nội dung Excel tự động, chạy trên server:
 
 ```bash
 python3 mock-apis/report_demo/benchmark.py
+python3 mock-apis/report_demo/benchmark.py --save-dir ~/lakehouse-benchmark
 # Thay năm học và học kỳ theo dữ liệu thực tế.
 python3 mock-apis/report_demo/benchmark.py --nam-hoc 2025 --hoc-ky 1
 python3 mock-apis/report_demo/benchmark.py --report student-composition --ma-nganh 32
@@ -81,3 +82,6 @@ Script dùng tài khoản portal và in thời gian truy vấn, tạo Excel, t�
 server, tải đủ file, trung vị và tỷ lệ thực đo. Thời gian tải trong script đo
 từ server, còn hai màn hình đo từ máy chạy trình duyệt. Báo cáo thời gian chuẩn
 bị Gold riêng với thời gian xuất.
+
+Script in số dòng dữ liệu trong Excel và dừng nếu kết quả chỉ có tiêu đề. Dùng
+`--save-dir` để giữ cặp file của lượt cuối trên máy chạy benchmark.

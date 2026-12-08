@@ -5,7 +5,7 @@ with grades as (
            nullif(trim(f_hoc_ky), '') as hoc_ky,
            nullif(trim(f_mamh), '') as ma_hoc_phan,
            nullif(trim(f_masv), '') as ma_sinh_vien,
-           regexp_replace(replace(trim(f_diem), ',', '.'), '^0+(?=[0-9])', '') as diem
+           regexp_replace(replace(trim(f_diem4), ',', '.'), '^0+(?=[0-9])', '') as diem
     from {{ ref('fct_diemnohp_tonghop') }}
 ),
 expected as (

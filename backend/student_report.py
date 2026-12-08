@@ -20,7 +20,7 @@ HEADERS = (
 COURSE_HEADERS = (
     "Năm học", "Học kỳ", "Mã học phần", "Tên học phần", "Số bản ghi điểm",
     "Số điểm hợp lệ", "Số điểm thiếu hoặc không hợp lệ",
-    "Số mã sinh viên khác nhau", "Tổng điểm", "Điểm trung bình",
+    "Số mã sinh viên khác nhau", "Tổng điểm (thang 4)", "Điểm trung bình (thang 4)",
 )
 POSTGRES_REPORT = """
 with students as (
@@ -58,7 +58,7 @@ with grades as (
            nullif(trim("F_HOC_KY"), '') as hoc_ky,
            nullif(trim("F_MAMH"), '') as ma_hoc_phan,
            nullif(trim("F_MASV"), '') as ma_sinh_vien,
-           regexp_replace(replace(trim("F_DIEM"), ',', '.'), '^0+(?=[0-9])', '') as diem
+           regexp_replace(replace(trim("F_DIEM4"), ',', '.'), '^0+(?=[0-9])', '') as diem
     from public."DIEMNOHP_TONGHOP"
 ),
 courses as (
@@ -71,7 +71,7 @@ courses as (
     group by 1
 ),
 scored as (
-    select *, case when regexp_like(diem, '^([0-9]([.][0-9]*)?|[.][0-9]+|10([.]0*)?)$')
+    select *, case when regexp_like(diem, '^([0-3]([.][0-9]*)?|[.][0-9]+|4([.]0*)?)$')
                    then cast(diem as decimal(20, 18)) end as diem_hop_le
     from grades
     {filters}
@@ -140,8 +140,8 @@ def make_workbook(rows, *, course_results=False):
             sheet.set_column("A:C", 16)
             sheet.set_column("D:D", 40)
             sheet.set_column("E:H", 32, counts)
-            sheet.set_column("I:I", 18, workbook.add_format({"num_format": "#,##0.00######"}))
-            sheet.set_column("J:J", 18, workbook.add_format({"num_format": "0.00"}))
+            sheet.set_column("I:I", 25, workbook.add_format({"num_format": "#,##0.00######"}))
+            sheet.set_column("J:J", 30, workbook.add_format({"num_format": "0.00"}))
         else:
             sheet.set_column("A:B", 16)
             sheet.set_column("C:C", 40)

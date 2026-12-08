@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const { VITE_API_URL } = loadEnv(mode, process.cwd());
-  const apiUrl = new URL(VITE_API_URL || '/api', 'http://localhost:8000');
+  const { API_PROXY_TARGET, VITE_API_URL } = loadEnv(mode, process.cwd(), ['API_PROXY_', 'VITE_']);
+  const apiUrl = new URL(API_PROXY_TARGET || VITE_API_URL || '/api', 'http://localhost:8000');
 
   return {
     plugins: [react()],

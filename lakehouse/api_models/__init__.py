@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +17,16 @@ class ApiModel:
     model_version: str
     path: Path
     definition: dict
+
+
+def bundle_checksum(definition: dict, schema: dict) -> str:
+    canonical = json.dumps([definition, schema], sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("ascii")).hexdigest()
+
+
+def model_checksum(model: ApiModel) -> str:
+    schema = json.loads((model.path.parent / model.definition["json_schema_path"]).read_text(encoding="utf-8"))
+    return bundle_checksum(model.definition, schema)
 
 
 def load_models() -> dict[tuple[str, str], ApiModel]:

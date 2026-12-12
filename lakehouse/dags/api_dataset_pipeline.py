@@ -36,6 +36,7 @@ COMMON_ENV = {
         "if dag_run else '' }}"
     ),
     "API_MODEL_VERSION": "{{ dag_run.conf.get('model_version') or '' if dag_run else '' }}",
+    "API_MODEL_CHECKSUM": "{{ dag_run.conf.get('model_checksum') or '' if dag_run else '' }}",
     "SOURCE_CHECKPOINT_ID": "{{ dag_run.conf.get('source_checkpoint_id') or '' if dag_run else '' }}",
     "AIRFLOW_RUN_ID": "{{ run_id }}",
     "SOURCE_API_URL": (

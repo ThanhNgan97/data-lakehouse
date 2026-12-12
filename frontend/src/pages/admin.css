@@ -123,3 +123,9 @@
 .admin-nav-group { margin: 12px 12px 6px; font-size: 12px; font-weight: 700; color: var(--admin-muted); }
 .admin-rail[data-collapsed="true"] .admin-nav-group { height: 1px; overflow: hidden; margin: 8px 4px; color: transparent; background: var(--admin-line); }
 .admin-model-config { max-height: 55vh; overflow: auto; padding: 16px; background: var(--admin-subtle); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.admin-builder-stepper [aria-current="step"] { background: var(--admin-selected); border-color: var(--admin-primary); }
+.admin-builder-body { min-width: 0; margin: 8px 12px; border: 1px solid var(--admin-line); border-radius: 8px; }
+.admin-builder-body .admin-form > label { max-width: 470px; }
+.admin-builder-body table input[type="checkbox"], .admin-builder-body table select { width: auto; }
+.admin-builder-footer { position: sticky; bottom: 0; border-top: 1px solid var(--admin-line); background: var(--admin-surface); z-index: 2; }

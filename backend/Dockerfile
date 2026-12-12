@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.runtime.txt
 
 COPY backend/ .
 COPY lakehouse/api_models/__init__.py lakehouse/api_models/__init__.py
+COPY lakehouse/spark/pagination.py lakehouse/spark/pagination.py
 
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app

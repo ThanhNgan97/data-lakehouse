@@ -38,6 +38,8 @@ app.include_router(url_import.router, prefix="/api", tags=["URL Import"])
 
 from api.routes import api_sources
 app.include_router(api_sources.router, prefix="/api", tags=["API Sources"])
+from api.routes import api_model_drafts
+app.include_router(api_model_drafts.router, prefix="/api", tags=["API Model Drafts"])
 from api.routes import reports
 app.include_router(reports.router, prefix="/api", tags=["Reports"])
 # Database source onboarding + db-provisioner distribution

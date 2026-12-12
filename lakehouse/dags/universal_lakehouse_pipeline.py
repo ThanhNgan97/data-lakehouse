@@ -54,6 +54,7 @@ default_args = {
 
 UNIVERSAL_API_ENV = {
     "API_MODEL_VERSION": "{{ dag_run.conf.get('model_version') or '' if dag_run else '' }}",
+    "API_MODEL_CHECKSUM": "{{ dag_run.conf.get('model_checksum') or '' if dag_run else '' }}",
     "SOURCE_PROFILE_ID": "{{ dag_run.conf.get('source_id') or '' if dag_run else '' }}",
     "SOURCE_CHECKPOINT_ID": "{{ dag_run.conf.get('source_checkpoint_id') or '' if dag_run else '' }}",
     "SOURCE_OPTIONS": "{{ dag_run.conf.get('source_options', {}) | tojson if dag_run else '{}' }}",
@@ -117,7 +118,7 @@ def run_ai_semantic_profiling(**context):
         if dataset_id:
             from api_dataset_registry import get_dataset_config
 
-            model = get_dataset_config(dataset_id, conf.get("model_version"))
+            model = get_dataset_config(dataset_id, conf.get("model_version"), **({"checksum": conf["model_checksum"]} if conf.get("model_checksum") else {}))
             ti.xcom_push(key="target_silver_table", value=model.silver_table)
             ti.xcom_push(key="target_gold_table", value=model.gold_table)
         return
@@ -373,7 +374,7 @@ def validate_universal_silver(*, source_kind: str, **context):
         from gx_api_gate import validate_api_candidate_dataset
         from api_dataset_registry import get_dataset_config
 
-        model = get_dataset_config(dataset_id, _model_version(context))
+        model = get_dataset_config(dataset_id, _model_version(context), **_model_checksum_options(context))
         return validate_api_candidate_dataset(
             dataset_id=dataset_id, run_id=run_id, contract_version=model.gx_contract_version,
         )
@@ -403,6 +404,12 @@ def publish_universal_silver(*, source_kind: str, validation_task_id: str, **con
     )
 
 
+def _model_checksum_options(context):
+    dag_run = context.get("dag_run")
+    checksum = (dag_run.conf or {}).get("model_checksum") if dag_run else None
+    return {"checksum": checksum} if checksum else {}
+
+
 def _model_version(context):
     dag_run = context.get("dag_run")
     return (dag_run.conf or {}).get("model_version") if dag_run else None
@@ -411,7 +418,7 @@ def _model_version(context):
 def api_stage_enabled(stage_field, **context):
     from api_dataset_registry import get_dataset_config
 
-    return bool(getattr(get_dataset_config(_universal_dataset_id(context), _model_version(context)), stage_field))
+    return bool(getattr(get_dataset_config(_universal_dataset_id(context), _model_version(context), **_model_checksum_options(context)), stage_field))
 
 
 def choose_api_silver_runtime(**context):
@@ -427,6 +434,7 @@ def validate_universal_gold(*, source_kind: str, **context):
         run_id=str(context["run_id"]),
         source_kind=source_kind,
         model_version=_model_version(context),
+        **_model_checksum_options(context),
     )
 
 
@@ -437,6 +445,7 @@ def reconcile_universal_gold(*, source_kind: str, **context):
         run_id=str(context["run_id"]),
         source_kind=source_kind,
         model_version=_model_version(context),
+        **_model_checksum_options(context),
     )
 
 
@@ -451,7 +460,7 @@ def publish_universal_gold(
     gold_result = ti.xcom_pull(task_ids=gold_task_id)
     reconciliation_result = ti.xcom_pull(task_ids=reconciliation_task_id)
     publish(
-        get_dataset_config(dataset_id, _model_version(context)),
+        get_dataset_config(dataset_id, _model_version(context), **_model_checksum_options(context)),
         str(context["run_id"]),
         gx_gold_result=gold_result,
         gx_reconciliation_result=reconciliation_result,
@@ -970,4 +979,3 @@ with DAG(
     branch_router >> [api_preflight, ingest_unregistered, file_bronze, database_prepare_silver, onboarding]
     publish_ends >> join_and_smoke_test
     join_and_smoke_test >> auto_provision_superset
-

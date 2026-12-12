@@ -84,7 +84,7 @@ export default function AdminApiModels() {
           <h1>{dataset || 'Mô hình API'}</h1>
           <p>{dataset ? 'Phiên bản và nguồn sử dụng của mô hình.' : 'Tra cứu mô hình API đã đăng ký và phiên bản gắn với từng nguồn của tài khoản.'}</p>
         </div>
-        <button className="admin-button" type="button" onClick={() => setRevision((current) => current + 1)}>Làm mới</button>
+        <div className="flex flex-wrap gap-2"><button className="admin-button" type="button" onClick={() => setRevision((current) => current + 1)}>Làm mới</button><Link className="admin-button admin-primary" to={adminLink('api-model-builder')}>Đăng ký mô hình</Link></div>
       </div>
       <div className="admin-panel" aria-busy={!registry || (tab === 'configuration' && Boolean(entry && selected) && !details)}>
         {!registry ? <p className="admin-state" role="status">Đang tải danh mục mô hình…</p> :

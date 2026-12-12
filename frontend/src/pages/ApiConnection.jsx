@@ -697,6 +697,10 @@ export default function ApiConnection({ admin = false }) {
                 <Link className="admin-button" to={'/admin?' + new URLSearchParams({
                   view: 'api-models', dataset: selectedSource.datasetId, version: selectedSource.modelVersion,
                 })}>Xem mô hình · {selectedSource.modelVersion}</Link>}
+              {admin && selectedSource.datasetId && selectedSource.modelVersion &&
+                <Link className="admin-button" to={'/admin?' + new URLSearchParams({
+                  view: 'api-model-evolution', source: selectedSource.id,
+                })}>Kiểm tra schema mới</Link>}
               <a href={AIRFLOW_DAG_URL} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:bg-slate-50 hover:text-blue-700">Mở Airflow</a>
               <button type="button" onClick={runPipeline} disabled={["starting", "queued", "running"].includes(pipeline.state)} className="inline-flex w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-md disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60">
                 <RefreshCw size={16} className={["starting", "queued", "running"].includes(pipeline.state) ? "animate-spin" : ""} />

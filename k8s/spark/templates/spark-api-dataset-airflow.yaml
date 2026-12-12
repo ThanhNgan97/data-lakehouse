@@ -53,6 +53,7 @@ spec:
       - {name: API_MODELS_DIR, value: /opt/api-models}
       - {name: GX_CANDIDATE_STATE_ROOT, value: "s3://university-lakehouse/control/gx-candidates"}
       - {name: API_MODEL_VERSION, value: {{ (dag_run.conf.get('model_version') or '' if dag_run else '') | tojson }}}
+      - {name: API_MODEL_CHECKSUM, value: {{ (dag_run.conf.get('model_checksum') or '' if dag_run else '') | tojson }}}
       - {name: SOURCE_PROFILE_ID, value: {{ ((dag_run.conf.get('source_id') or '') | string if dag_run else '') | tojson }}}
       - {name: SOURCE_CHECKPOINT_ID, value: {{ ((dag_run.conf.get('source_checkpoint_id') or '') | string if dag_run else '') | tojson }}}
       - {name: AIRFLOW_RUN_ID, value: {{ run_id | tojson }}}

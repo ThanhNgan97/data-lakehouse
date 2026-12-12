@@ -115,6 +115,47 @@ class ApiSource(Base):
         }
 
 
+class ApiModelDraft(Base):
+    __tablename__ = "api_model_drafts"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    dataset_id = Column(String(255), nullable=False, default="")
+    base_version = Column(String(255), nullable=True)
+    proposed_version = Column(String(255), nullable=False, default="")
+    revision = Column(Integer, nullable=False, default=1)
+    configuration = Column(JSONB, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ApiModelDraftCheck(Base):
+    __tablename__ = "api_model_draft_checks"
+
+    id = Column(Integer, primary_key=True)
+    draft_id = Column(Integer, ForeignKey("api_model_drafts.id"), nullable=False, index=True)
+    revision = Column(Integer, nullable=False)
+    checksum = Column(String(64), nullable=False)
+    report = Column(JSONB, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ApiModelRelease(Base):
+    __tablename__ = "api_model_releases"
+    __table_args__ = (UniqueConstraint("dataset_id", "model_version", name="uq_api_model_release_version"),)
+
+    id = Column(Integer, primary_key=True)
+    draft_id = Column(Integer, ForeignKey("api_model_drafts.id"), nullable=False)
+    revision = Column(Integer, nullable=False)
+    dataset_id = Column(String(255), nullable=False)
+    model_version = Column(String(255), nullable=False)
+    checksum = Column(String(64), nullable=False)
+    artifact = Column(JSONB, nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    git_commit = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class ScanManifest(Base):
     __tablename__ = "scan_manifests"
 

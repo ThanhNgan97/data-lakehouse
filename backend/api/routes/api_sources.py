@@ -1,5 +1,6 @@
 import ast
 import json
+import re
 import uuid
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from api.dependencies import get_current_active_admin, get_current_user
 from core.security import decrypt_secret, encrypt_secret
 from db.database import get_db
 from db.models import ApiSource
-from lakehouse.api_models import extract_records, get_model, load_models
+from lakehouse.api_models import extract_records, get_model, load_models, model_checksum
 from core.config import (
     AIRFLOW_API_DAG_ID,
     AIRFLOW_API_PASSWORD,
@@ -457,6 +458,10 @@ def save_api_source(
         .first()
     )
     is_new = source is None
+    if model and model.definition.get("portal_release"):
+        raise HTTPException(422, "Dùng thao tác Áp dụng phiên bản đối với model phát hành từ wizard.")
+    if source and (source.metadata_info or {}).get("model_bundle_checksum"):
+        raise HTTPException(409, "Nguồn đang dùng bản phát hành của wizard. Dùng thao tác Áp dụng phiên bản.")
     if is_new:
         source = ApiSource(user_id=user_id, url=source_url)
         db.add(source)
@@ -719,6 +724,7 @@ def trigger_api_dataset_pipeline(
             ApiSource.dataset_id == dataset_id,
             ApiSource.url == request.source_url.strip(),
         )
+        .with_for_update()
         .first()
     )
     if not source:
@@ -727,15 +733,42 @@ def trigger_api_dataset_pipeline(
     return _start_api_run(source, request.bearer_token)
 
 
+def _assert_api_source_idle(source_id):
+    url = f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/{AIRFLOW_API_DAG_ID}/dagRuns"
+    try:
+        for offset in range(0, 1000, 100):
+            response = requests.get(url, params={"state": ["queued", "running"], "limit": 100, "offset": offset},
+                                    auth=_airflow_auth(), timeout=5)
+            response.raise_for_status()
+            payload = response.json()
+            runs = payload["dag_runs"]
+            if any(str((run.get("conf") or {}).get("source_id")) == str(source_id) for run in runs):
+                raise HTTPException(409, "Nguồn đang có run chờ hoặc đang chạy.")
+            if offset + len(runs) >= payload["total_entries"]:
+                return
+            if not runs:
+                break
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        pass
+    raise HTTPException(503, "Không xác nhận được trạng thái run hiện tại của nguồn.")
+
+
 def _start_api_run(source: ApiSource, token: str | None = None):
     dataset_id = source.dataset_id
     version = getattr(source, "model_version", None)
+    source_options = source.metadata_info or {}
+    checksum = source_options.get("model_bundle_checksum")
     if dataset_id:
         try:
-            version = get_model(dataset_id, version).model_version
+            model = get_model(dataset_id, version)
+            version = model.model_version
+            if model.definition.get("portal_release") and (
+                not checksum or model_checksum(model) != checksum or source.auth_type != "none"
+                or urlparse(source.url).query or token
+            ):
+                raise HTTPException(409, "Nguồn chưa sẵn sàng để Sync với bundle đã phát hành.")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    source_options = source.metadata_info or {}
     options = {
         key: source_options[key]
         for key in ("records_path", "field_mapping", "pagination_mode")
@@ -744,7 +777,7 @@ def _start_api_run(source: ApiSource, token: str | None = None):
     if dataset_id and not source_options.get("legacy_checkpoint"):
         options.setdefault("pagination_mode", "none")
 
-    bearer_token = (token or "").strip() or _stored_bearer_token(source)
+    bearer_token = "" if checksum else (token or "").strip() or _stored_bearer_token(source)
     if source.auth_type in {"bearer", "login"} and not bearer_token:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -764,6 +797,7 @@ def _start_api_run(source: ApiSource, token: str | None = None):
                 "conf": {
                     "dataset_id": dataset_id,
                     "model_version": version,
+                    "model_checksum": checksum,
                     "source_id": source.id,
                     "source_kind": "api",
                     "source_checkpoint_id": None if source_options.get("legacy_checkpoint") else source.id,
@@ -778,13 +812,13 @@ def _start_api_run(source: ApiSource, token: str | None = None):
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"Không thể kết nối Airflow: {exc}",
+            detail="Không thể kết nối Airflow.",
         ) from exc
 
     if response.status_code not in (200, 201):
         raise HTTPException(
             status_code=502,
-            detail=f"Airflow không thể khởi chạy pipeline: {response.text}",
+            detail="Airflow không thể khởi chạy pipeline.",
         )
 
     payload = response.json()
@@ -807,6 +841,7 @@ def sync_api_source_profile(
     source = (
         db.query(ApiSource)
         .filter(ApiSource.id == source_id, ApiSource.user_id == _user_id(current_user))
+        .with_for_update()
         .first()
     )
     if not source:
@@ -818,7 +853,16 @@ def sync_api_source_profile(
 def get_api_dataset_pipeline_status(
     dag_run_id: str,
     current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    prefix, separator, run_token = dag_run_id.rpartition("__")
+    source_prefix, source_separator, source_id = prefix.rpartition("__")
+    if (not separator or not source_separator or source_prefix != "portal_api"
+            or not re.fullmatch(r"[0-9]{1,10}", source_id) or not re.fullmatch(r"[0-9a-f]{12}", run_token)):
+        raise HTTPException(404, "Không tìm thấy lần chạy pipeline.")
+    source = db.query(ApiSource.id).filter(ApiSource.id == int(source_id), ApiSource.user_id == _user_id(current_user)).first()
+    if source is None:
+        raise HTTPException(404, "Không tìm thấy lần chạy pipeline.")
     airflow_base = (
         f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/"
         f"{AIRFLOW_API_DAG_ID}/dagRuns/{dag_run_id}"
@@ -834,7 +878,7 @@ def get_api_dataset_pipeline_status(
         if run_response.status_code != 200:
             raise HTTPException(
                 status_code=502,
-                detail=f"Không đọc được trạng thái Airflow: {run_response.text}",
+                detail="Không đọc được trạng thái Airflow.",
             )
 
         tasks_response = requests.get(

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import CatalogHistoryTimeline from './CatalogHistoryTimeline';
@@ -10,11 +10,16 @@ import UploadHistory from './UploadHistory';
 import Icon from '../components/icons';
 import './admin.css';
 
+const AdminApiModelBuilder = lazy(() => import('./AdminApiModelBuilder'));
+const AdminApiModelEvolution = lazy(() => import('./AdminApiModelEvolution'));
+
 const sections = [
   { key: 'dashboard', icon: 'grid', label: 'Báo cáo tổng hợp', group: 'Phân tích dữ liệu' },
   { key: 'pipeline', icon: 'layers', label: 'Dữ liệu Pipeline', Component: PipelineDataExplorer },
   { key: 'api-sources', icon: 'api', label: 'Nguồn API', Component: ApiConnection, group: 'Tích hợp dữ liệu' },
   { key: 'api-models', icon: 'file', label: 'Mô hình API', Component: AdminApiModels },
+  { key: 'api-model-builder', icon: 'file', label: 'Đăng ký mô hình API', Component: AdminApiModelBuilder, hidden: true },
+  { key: 'api-model-evolution', icon: 'file', label: 'Kiểm tra schema mới', Component: AdminApiModelEvolution, hidden: true },
   { key: 'catalog', icon: 'gitBranch', label: 'Lịch sử Branch/Merge', Component: CatalogHistoryTimeline },
   { key: 'history', icon: 'history', label: 'Lịch sử tải lên', Component: UploadHistory },
   { key: 'users', icon: 'users', label: 'Quản lý người dùng', Component: UserManagement, group: 'Hệ thống' },
@@ -60,11 +65,11 @@ export default function AdminDashboard() {
         {mobile && <button className="admin-icon-button" aria-label="Đóng menu quản trị" onClick={() => drawer.current.close()}><X size={18} /></button>}
       </div>
       <nav aria-label="Quản trị hệ thống">
-        {sections.map((item) => (
+        {sections.filter((item) => !item.hidden).map((item) => (
           <React.Fragment key={item.key}>
           {item.group && <p className="admin-nav-group">{item.group}</p>}
           <Link to={item.key === 'dashboard' ? '/admin' : '/admin?view=' + item.key}
-            aria-current={key === item.key ? 'page' : undefined} aria-label={item.label} title={item.label}
+            aria-current={(key === item.key || ((key === 'api-model-builder' || key === 'api-model-evolution') && item.key === 'api-models')) ? 'page' : undefined} aria-label={item.label} title={item.label}
             onClick={() => { if (mobile) drawer.current.close(); }}>
             <Icon name={item.icon} className="h-[18px] w-[18px]" />
             <span>{item.label}</span>
@@ -104,7 +109,7 @@ export default function AdminDashboard() {
           <span>Quản trị</span><span aria-hidden="true">/</span><strong>{label}</strong>
         </header>
         <main className="admin-main" id="admin-content">
-          {Component ? <Component admin /> : (
+          {Component ? <Suspense fallback={<p className="admin-state" role="status">Đang tải…</p>}><Component admin /></Suspense> : (
             <section className="admin-report">
               <div className="admin-page-heading">
                 <div><h1>Báo cáo tổng hợp</h1><p>Báo cáo thường niên chất lượng giáo dục</p></div>

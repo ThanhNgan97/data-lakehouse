@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from api_models import get_model, load_models
+from api_models import get_model, load_models, model_checksum
 from pyspark.sql.types import (
     BooleanType,
     DoubleType,
@@ -200,6 +200,7 @@ def _spark_config(model):
     values.pop("dbt", None)
     values.pop("dashboard_slug", None)
     values.pop("superset_dimensions", None)
+    values.pop("portal_release", None)
     values.setdefault("source_delete_field", None)
     fields = values.pop("fields")
     types = {
@@ -220,8 +221,12 @@ def _spark_config(model):
 MODEL_VERSION = ContextVar("api_model_version", default=None)
 
 
-def get_dataset_config(dataset: str, version: str | None = None) -> ApiDatasetConfig:
-    return _spark_config(get_model(dataset, version or MODEL_VERSION.get() or os.getenv("API_MODEL_VERSION") or None))
+def get_dataset_config(dataset: str, version: str | None = None, *, checksum: str | None = None) -> ApiDatasetConfig:
+    model = get_model(dataset, version or MODEL_VERSION.get() or os.getenv("API_MODEL_VERSION") or None)
+    expected = checksum or os.getenv("API_MODEL_CHECKSUM")
+    if expected and model_checksum(model) != expected:
+        raise ValueError("Published API model does not match the pinned bundle")
+    return _spark_config(model)
 
 
 DATASETS = {

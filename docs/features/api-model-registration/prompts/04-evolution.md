@@ -1,0 +1,2 @@
+# Phase 4 — Schema Evolution
+Triển khai Journey B: từ chi tiết nguồn lấy mẫu mới, diff schema đang dùng, lọc thêm/thiếu/đổi kiểu, xử lý từng trường, tạo nháp sao chép cấu hình, kiểm thử/phát hành/apply/Sync qua chức năng đã có. Không tự kết luận thiếu là xóa; không tự migrate/drop cột. Kiểm tra ảnh hưởng khóa, incremental, kiểu dữ liệu và mẫu Gold. Test CTDMH fixture, trường hợp lỗi và binding cũ được giữ. Không tự thêm drift monitoring. Cập nhật tài liệu, dừng review.

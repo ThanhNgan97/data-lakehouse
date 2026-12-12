@@ -1,0 +1,11 @@
+# Quy tắc Agent cho API Models
+- Đọc AGENTS.md hiện có, REQUIREMENTS.md, UI_SPEC.md và FIXTURES.md trước khi sửa.
+- Source code và contract thực tế là căn cứ cho nghiệp vụ hiện hữu; báo cáo xung đột với đặc tả, không âm thầm thay đổi.
+- Tái sử dụng route, theme, shared components, service, validation, auth và pipeline hiện có; không thêm dependency hoặc kiến trúc song song tùy tiện.
+- Phase 0 chỉ audit và lập plan, không sửa source. Chờ phê duyệt trước triển khai. Mỗi phase chỉ thực hiện phạm vi được giao; dừng khi cần quyết định kiến trúc, quyền hoặc migration có ảnh hưởng.
+- Không chạy job production, không ghi dữ liệu thật, không commit/push/phát hành model thật hay thay đổi credential nếu chưa có quyền rõ ràng. Dùng môi trường test cô lập.
+- Không mock/hardcode để che backend chưa có; fixture chỉ dùng test/demo có nhãn. Không báo thành công nếu server chưa xác nhận.
+- Không lộ secret/PII trong UI, log, test report, Git. Không bỏ qua backend authz hoặc SSRF protections.
+- Giữ model phát hành bất biến; tách draft/test/publish/apply/Sync. Không tự đổi source binding.
+- Kiểm thử theo phase; ghi lệnh, kết quả, lỗi, blocker và phần chưa kiểm chứng. Không tự tuyên bố pass.
+- Không ghi đè AGENTS.md hoặc thay đổi ngoài phạm vi. Cập nhật tài liệu tiến độ và hướng dẫn tiếng Việt.

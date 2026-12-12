@@ -1,0 +1,2 @@
+# Phase 1 — Registry & Navigation
+Sau khi plan được duyệt, đọc lại đặc tả/rules/plan. Triển khai module Mô hình API cạnh Nguồn API, danh sách/chi tiết/version/nguồn sử dụng/cấu hình chỉ đọc dựa trên registry thật. Tái sử dụng shell, theme, route và API. Bổ sung backend đọc registry nếu cần theo plan. Kiểm tra nhiều nguồn nhiều version, phân quyền, loading/empty/error, responsive; regression 5 khu vực admin cũ. Không sửa pipeline hoặc tạo nháp/publish ngoài phạm vi. Cập nhật progress và test report, dừng để review.

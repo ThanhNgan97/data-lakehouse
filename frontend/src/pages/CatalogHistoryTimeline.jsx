@@ -1,43 +1,104 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Icon from '../components/icons';
 import { Badge, EmptyState } from '../components/ui';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
-const CatalogHistoryTimeline = () => {
+const CatalogHistoryTimeline = ({ admin = false }) => {
   const [references, setReferences] = useState([]);
   const [selectedRef, setSelectedRef] = useState('main');
   const [commits, setCommits] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const drawer = useRef(null);
+  const [detail, setDetail] = useState(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [referencesError, setReferencesError] = useState(false);
+
   const authHeader = { Authorization: `Bearer ${localStorage.getItem('token')}` };
 
   useEffect(() => {
-    axios
-      .get(`${API_URL}/catalog/references`, { headers: authHeader })
-      .then((res) => setReferences(res.data.references || []))
-      .catch(() => setError('Không thể tải danh sách branch/tag từ Nessie.'));
-  }, []);
+    const controller = new AbortController();
+    setReferencesError(false);
+    axios.get(API_URL + '/catalog/references', { headers: authHeader, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setReferences(data.references || []); })
+      .catch(() => { if (!controller.signal.aborted) setReferencesError(true); });
+    return () => controller.abort();
+  }, [revision]);
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError('');
-    axios
-      .get(`${API_URL}/catalog/history`, {
-        headers: authHeader,
-        params: { ref: selectedRef, limit: 50 },
-      })
-      .then((res) => setCommits(res.data.commits || []))
-      .catch(() => setError(`Không thể tải lịch sử commit cho ref '${selectedRef}'.`))
-      .finally(() => setLoading(false));
-  }, [selectedRef]);
+    axios.get(API_URL + '/catalog/history', {
+      headers: authHeader, signal: controller.signal, params: { ref: selectedRef, limit: 50 },
+    }).then(({ data }) => { if (!controller.signal.aborted) setCommits(data.commits || []); })
+      .catch(() => { if (!controller.signal.aborted) setError('Không tải được lịch sử của ' + selectedRef + '.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [selectedRef, revision]);
 
   const formatTime = (iso) => {
     if (!iso) return '—';
     return new Date(iso).toLocaleString('vi-VN');
   };
+
+  if (admin) return (
+    <section className="admin-page">
+      <div className="admin-page-heading"><div><h1>Lịch sử Branch/Merge</h1><p>Xem tối đa 50 commit Nessie của tham chiếu đã chọn.</p></div></div>
+      <div className="admin-panel" aria-busy={loading}>
+        <div className="admin-toolbar">
+          <label htmlFor="nessie-ref">Tham chiếu</label>
+          <select className="admin-input" id="nessie-ref" value={selectedRef} onChange={(event) => { setLoading(true); setSelectedRef(event.target.value); }}>
+            {!references.some(({ name }) => name === selectedRef) && <option value={selectedRef}>{selectedRef}</option>}
+            {references.map(({ name, type }) => <option key={name} value={name}>{name} · {type}</option>)}
+          </select>
+          {(referencesError || error) && <button className="admin-button" type="button" onClick={() => setRevision((value) => value + 1)}>Thử lại</button>}
+        </div>
+        {referencesError && <p className="admin-state" role="alert">Không tải được danh sách tham chiếu.</p>}
+        {loading ? <p role="status" className="admin-state">Đang tải lịch sử…</p> :
+          error ? <p role="alert" className="admin-state">{error || 'Không tải được danh sách tham chiếu.'}</p> :
+            !commits.length ? <p className="admin-state">Chưa có commit cho tham chiếu này.</p> :
+              <div className="admin-grid-scroll" tabIndex={0} role="region" aria-label="Lịch sử commit">
+                <table className="admin-grid">
+                  <thead><tr>{['Thời gian', 'Commit', 'Thông điệp', 'Tác giả'].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+                  <tbody>{commits.map((commit, index) => <tr key={commit.hash || index}>
+                    <td>{formatTime(commit.commit_time)}</td>
+                    <td><button className="admin-button font-mono" type="button" onClick={() => {
+                      setDetail(commit); setCopyStatus(''); drawer.current.showModal();
+                    }}>{commit.hash?.slice(0, 10) || 'Xem commit'}</button></td>
+                    <td><span className="admin-cell" title={commit.message}>{commit.message || '—'}</span></td>
+                    <td>{commit.author || '—'}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>}
+      </div>
+      <dialog ref={drawer} className="admin-drawer admin-right" aria-labelledby="commit-heading">
+        <div className="admin-panel-header"><h2 id="commit-heading">Chi tiết commit</h2>
+          <button type="button" className="admin-button" onClick={() => drawer.current.close()}>Đóng</button>
+        </div>
+        {detail && <div className="admin-form break-words">
+          <strong>{detail.message || '—'}</strong>
+          <p>{formatTime(detail.commit_time)} · {detail.author || '—'}</p>
+          {detail.hash && <>
+            <code className="break-all">{detail.hash}</code>
+            <button className="admin-button" type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(detail.hash);
+                setCopyStatus('Đã sao chép hash.');
+              } catch {
+                setCopyStatus('Hãy chọn và sao chép hash ở phía trên.');
+              }
+            }}>Sao chép hash</button>
+          </>}
+          {copyStatus && <p role="status">{copyStatus}</p>}
+        </div>}
+      </dialog>
+    </section>
+  );
 
   return (
     <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-5 lg:p-6">
@@ -76,7 +137,7 @@ const CatalogHistoryTimeline = () => {
           </div>
         </div>
 
-        {error && (
+        {(error || referencesError) && (
           <div className="mb-5 flex items-start gap-2.5 rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">
             <Icon name="alertTriangle" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>

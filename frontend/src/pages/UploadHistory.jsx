@@ -30,6 +30,15 @@ const UploadHistory = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [date, setDate] = useState('');
+  const statuses = [...new Set(history.map((item) => item.status).filter(Boolean))];
+  const visible = history.filter((item) => (
+    (item.filename || '').toLowerCase().includes(query.trim().toLowerCase()) &&
+    (!status || item.status === status) &&
+    (!date || (item.uploaded_at && new Date(item.uploaded_at).toLocaleDateString('sv-SE') === date))
+  ));
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
   const fetchHistory = async () => {
@@ -68,31 +77,19 @@ const UploadHistory = () => {
       <div className="flex h-full items-center justify-center bg-canvas p-6">
         <div className="flex max-w-lg items-center gap-3 rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-card">
           <Icon name="alertTriangle" className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
+          <span role="alert">{error} <button type="button" className="admin-button" onClick={fetchHistory}>Thử lại</button></span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-5 lg:p-6">
-      <div className="mx-auto w-full max-w-[1500px]">
-        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1.5 font-data text-[10px] font-semibold uppercase tracking-[0.14em] text-cobalt-700">
-              Audit trail
-            </p>
-            <h2 className="font-display text-xl font-bold tracking-tight text-navy-950">
-              Lịch sử Tải lên dữ liệu
-            </h2>
-          </div>
-
-          <button
-            onClick={fetchHistory}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start rounded-control border border-line bg-white px-3 text-xs font-semibold text-ink-600 shadow-sm transition hover:border-cobalt-200 hover:bg-cobalt-50 hover:text-cobalt-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 focus-visible:ring-offset-2 sm:self-auto"
-          >
-            <Icon name="refresh" className="h-3.5 w-3.5" />
-            Làm mới danh sách
+    <div className="admin-page">
+      <div>
+        <div className="admin-page-heading">
+          <div><h1>Lịch sử tải lên</h1><p>Các tệp tải lên gần đây của tài khoản đang đăng nhập.</p></div>
+          <button type="button" className="admin-button" onClick={fetchHistory}>
+            <Icon name="refresh" className="h-4 w-4" />Tải lại
           </button>
         </div>
 
@@ -102,8 +99,17 @@ const UploadHistory = () => {
           </Card>
         ) : (
           <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[940px] table-fixed text-left text-sm">
+            <div className="admin-toolbar">
+              <input className="admin-input" aria-label="Tìm theo tên tệp" placeholder="Tìm tên tệp…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <select className="admin-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">Mọi trạng thái</option>
+                {statuses.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+              <input className="admin-input" type="date" aria-label="Ngày tải lên" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            {!visible.length && <p className="admin-state">Không có tệp khớp bộ lọc trong lịch sử đã tải.</p>}
+            <div className="admin-grid-scroll" role="region" aria-label="Danh sách tệp tải lên" tabIndex={0}>
+              <table className="admin-grid min-w-[840px] table-fixed">
                 <thead className="border-b border-line bg-ink-50/80 font-data text-[10px] uppercase tracking-[0.08em] text-ink-500">
                   <tr>
                     <th className="w-[108px] px-4 py-3 font-semibold">ID người dùng</th>
@@ -117,7 +123,7 @@ const UploadHistory = () => {
                 </thead>
 
                 <tbody className="divide-y divide-ink-100 bg-white">
-                  {history.map((item) => (
+                  {visible.map((item) => (
                     <tr key={item.id} className="transition-colors hover:bg-cobalt-50/35">
                       <td className="whitespace-nowrap px-4 py-4 font-data text-xs text-ink-500">
                         {item.user_id}
@@ -145,7 +151,7 @@ const UploadHistory = () => {
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-4 font-data text-xs text-ink-500">
-                        {(item.file_size_bytes / 1024).toFixed(2)} KB
+                        {Number.isFinite(item.file_size_bytes) ? (item.file_size_bytes / 1024).toFixed(2) + ' KB' : '—'}
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-4 font-data text-xs text-ink-500">
@@ -154,7 +160,7 @@ const UploadHistory = () => {
 
                       <td className="whitespace-nowrap px-4 py-4">
                         <Badge tone={getStatusTone(item.status)}>
-                          {item.status || 'Uploaded'}
+                          {item.status || 'Chưa rõ'}
                         </Badge>
                       </td>
                     </tr>

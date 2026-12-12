@@ -1,399 +1,192 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import Icon from '../components/icons';
-import { Badge, Button, EmptyState } from '../components/ui';
+import { MoreHorizontal, Plus, X } from 'lucide-react';
+import { Badge } from '../components/ui';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const emptyForm = { username: '', password: '', full_name: '', email: '', role: 'user' };
+const roleName = (role) => ({ admin: 'Quản trị viên', user: 'Cán bộ' })[role] || role;
+const auth = () => ({ headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
 
-const authHeader = () => ({
-  Authorization: `Bearer ${localStorage.getItem('token')}`,
-});
-
-const apiErrorMessage = (error, fallback) => {
+function errorMessage(error, fallback) {
   const detail = error.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) {
-    const messages = detail.map((item) => item?.msg).filter(Boolean);
-    if (messages.length) return messages.join('; ');
-  }
+  if (Array.isArray(detail)) return detail.map(({ msg }) => msg).filter(Boolean).join(' · ') || fallback;
   return fallback;
-};
+}
 
-const UserManagement = () => {
+export default function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
   const [success, setSuccess] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ username: '', password: '', full_name: '', email: '', role: 'user' });
-  const [formLoading, setFormLoading] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [query, setQuery] = useState('');
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+  const [form, setForm] = useState(emptyForm);
+  const [action, setAction] = useState(null);
+  const [typedUsername, setTypedUsername] = useState('');
+  const [mutationError, setMutationError] = useState('');
+  const [pending, setPending] = useState(false);
+  const busy = useRef(false);
+  const drawer = useRef(null);
+  const confirmation = useRef(null);
+  const options = useRef(null);
+  const [selectedUser, setSelectedUser] = useState(null);
 
-  const fetchUsers = async () => {
+  async function fetchUsers(signal) {
     setLoading(true);
-    setError('');
+    setListError('');
     try {
-      const res = await axios.get(`${API_URL}/users`, { headers: authHeader() });
-      setUsers(res.data);
-    } catch (e) {
-      setError(apiErrorMessage(e, 'Không thể tải danh sách người dùng.'));
+      const { data } = await axios.get(API_URL + '/users', { ...auth(), signal });
+      if (!signal?.aborted) setUsers(data);
+    } catch (error) {
+      if (!signal?.aborted) setListError(errorMessage(error, 'Không thể tải danh sách tài khoản.'));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchUsers(controller.signal);
+    return () => controller.abort();
+  }, []);
 
-  const notify = (msg, isError = false) => {
-    if (isError) setError(msg); else setSuccess(msg);
-    setTimeout(() => { setError(''); setSuccess(''); }, 3500);
-  };
+  const visibleUsers = users.filter((user) => (
+    (!role || user.role === role) &&
+    (!status || String(user.is_active) === status) &&
+    [user.username, user.full_name, user.email].some((value) => (value || '').toLowerCase().includes(query.trim().toLowerCase()))
+  ));
 
-  const handleDelete = async (user) => {
-    if (!window.confirm(`Xóa tài khoản "${user.username}"?`)) return;
+  async function submit(event, creating) {
+    event.preventDefault();
+    if (busy.current || (!creating && (!action || (action.kind === 'delete' && typedUsername !== action.user.username)))) return;
+    busy.current = true;
+    setPending(true);
+    setMutationError('');
+    setSuccess('');
     try {
-      await axios.delete(`${API_URL}/users/${user.id}`, { headers: authHeader() });
-      notify(`Đã xóa tài khoản "${user.username}".`);
-      fetchUsers();
-    } catch (e) {
-      notify(apiErrorMessage(e, 'Lỗi xóa tài khoản.'), true);
-    }
-  };
-
-  const handleToggleActive = async (user) => {
-    try {
-      const res = await axios.put(`${API_URL}/users/${user.id}/toggle-active`, {}, { headers: authHeader() });
-      notify(res.data.message);
-      fetchUsers();
-    } catch (e) {
-      notify(apiErrorMessage(e, 'Lỗi cập nhật trạng thái.'), true);
-    }
-  };
-
-  const handleRoleChange = async (user, newRole) => {
-    try {
-      await axios.put(`${API_URL}/users/${user.id}/role`, { role: newRole }, { headers: authHeader() });
-      notify(`Đã đổi quyền "${user.username}" thành ${newRole === 'admin' ? 'Admin' : 'Cán bộ'}.`);
-      fetchUsers();
-    } catch (e) {
-      notify(apiErrorMessage(e, 'Lỗi cập nhật quyền.'), true);
-    }
-  };
-
-  const handleCreateUser = async (e) => {
-    e.preventDefault();
-    setFormLoading(true);
-    setFormError('');
-    try {
-      const payload = {
-        ...form,
-        username: form.username.trim(),
-        full_name: form.full_name.trim() || null,
-        email: form.email.trim() || null,
-      };
-      await axios.post(`${API_URL}/users`, payload, { headers: authHeader() });
-      notify(`Đã tạo tài khoản "${form.username}".`);
-      setShowForm(false);
-      setForm({ username: '', password: '', full_name: '', email: '', role: 'user' });
-      fetchUsers();
-    } catch (e) {
-      setFormError(apiErrorMessage(e, 'Lỗi tạo tài khoản.'));
+      if (creating) {
+        await axios.post(API_URL + '/users', {
+          ...form, username: form.username.trim(), full_name: form.full_name.trim() || null,
+          email: form.email.trim() || null,
+        }, auth());
+        setSuccess('Đã tạo tài khoản ' + form.username.trim() + '.');
+        setForm(emptyForm);
+        drawer.current?.close();
+      } else {
+        const { user, kind, nextRole } = action;
+        const url = API_URL + '/users/' + user.id;
+        if (kind === 'delete') await axios.delete(url, auth());
+        if (kind === 'role') await axios.put(url + '/role', { role: nextRole }, auth());
+        if (kind === 'toggle') await axios.put(url + '/toggle-active', {}, auth());
+        setSuccess('Đã ' + action.label.toLowerCase() + ' cho tài khoản ' + user.username + '.');
+        confirmation.current?.close();
+      }
+      await fetchUsers();
+    } catch (error) {
+      setMutationError(errorMessage(error, 'Thao tác chưa hoàn tất. Vui lòng thử lại.'));
     } finally {
-      setFormLoading(false);
+      busy.current = false;
+      setPending(false);
     }
-  };
+  }
 
-  const inputClass =
-    'h-10 w-full rounded-control border border-line bg-white px-3 text-sm text-ink-800 outline-none transition placeholder:text-ink-300 hover:border-ink-200 focus:border-cobalt-400 focus:ring-2 focus:ring-cobalt-500/15';
+  function confirm(user, kind) {
+    const nextRole = user.role === 'admin' ? 'user' : 'admin';
+    const label = kind === 'role' ? 'Đổi vai trò' : kind === 'delete' ? 'Xóa tài khoản' : user.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản';
+    const detail = kind === 'role' ?
+      roleName(user.role) + ' → ' + roleName(nextRole) + '. ' + (nextRole === 'admin' ? 'Tài khoản sẽ có quyền vào phân hệ quản trị.' : 'Tài khoản sẽ mất quyền vào phân hệ quản trị.') :
+      kind === 'delete' ? 'Tài khoản sẽ bị xóa khỏi hệ thống.' :
+        user.is_active ? 'Tài khoản sẽ bị vô hiệu hóa.' : 'Tài khoản sẽ được kích hoạt lại.';
+    options.current.close();
+    setAction({ user, kind, nextRole, label, detail });
+    setTypedUsername('');
+    setMutationError('');
+    confirmation.current.showModal();
+  }
+
+  const preventCancelWhilePending = (event) => { if (busy.current) event.preventDefault(); };
 
   return (
-    <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-5 lg:p-6">
-      <div className="mx-auto w-full max-w-[1480px]">
-        {/* Header */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1.5 font-data text-[10px] font-bold uppercase tracking-[0.12em] text-cobalt-700">
-              Access control
-            </p>
-            <h3 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-navy-950">
-              Quản lý Người dùng
-            </h3>
-            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink-500">
-              Thêm, xóa, phân quyền và khoá tài khoản trong hệ thống.
-            </p>
-          </div>
-
-          <Button
-            variant={showForm ? 'secondary' : 'primary'}
-            onClick={() => setShowForm((v) => !v)}
-            className="h-10 shrink-0 px-4"
-          >
-            <Icon name={showForm ? 'x' : 'plus'} className="h-4 w-4" />
-            {showForm ? 'Đóng' : 'Thêm người dùng'}
-          </Button>
-        </div>
-
-        {error && (
-          <div className="mb-4 flex items-start gap-2.5 rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-sm">
-            <Icon name="alertTriangle" className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {success && (
-          <div className="mb-4 flex items-start gap-2.5 rounded-panel border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-sm">
-            <Icon name="checkCircle" className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{success}</span>
-          </div>
-        )}
-
-        {/* Form thêm user */}
-        {showForm && (
-          <section className="mb-6 overflow-hidden rounded-panel border border-line bg-white shadow-card">
-            <div className="flex items-center gap-3 border-b border-ink-100 px-4 py-4 sm:px-5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cobalt-100 bg-cobalt-50 text-cobalt-700">
-                <Icon name="plus" className="h-4 w-4" />
-              </span>
-              <div>
-                <h4 className="text-sm font-bold text-ink-900">Tạo tài khoản mới</h4>
-                <p className="mt-0.5 text-xs text-ink-400">
-                  Nhập thông tin tài khoản theo đúng vai trò hiện có trong hệ thống.
-                </p>
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleCreateUser}
-              className="grid grid-cols-1 gap-x-4 gap-y-4 p-4 sm:p-5 md:grid-cols-2 xl:grid-cols-5"
-            >
-              <div className="xl:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-ink-600">
-                  Tên đăng nhập *
-                </label>
-                <input
-                  required
-                  minLength={3}
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
-                  className={inputClass}
-                  placeholder="vd: canbo_phong_kh"
-                />
-              </div>
-
-              <div className="xl:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-ink-600">
-                  Mật khẩu *
-                </label>
-                <input
-                  required
-                  type="password"
-                  minLength={6}
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  className={inputClass}
-                  placeholder="Tối thiểu 6 ký tự"
-                />
-              </div>
-
-              <div className="xl:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-ink-600">
-                  Họ và tên
-                </label>
-                <input
-                  value={form.full_name}
-                  onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                  className={inputClass}
-                  placeholder="vd: Nguyễn Văn A"
-                />
-              </div>
-
-              <div className="xl:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-ink-600">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className={inputClass}
-                  placeholder="vd: email@cusc.vn"
-                />
-              </div>
-
-              <div className="xl:col-span-1">
-                <label className="mb-1.5 block text-xs font-semibold text-ink-600">
-                  Vai trò
-                </label>
-                <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className={inputClass}
-                >
-                  <option value="user">Cán bộ (User)</option>
-                  <option value="admin">Quản trị (Admin)</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-3 border-t border-ink-100 pt-4 md:col-span-2 sm:flex-row sm:items-center sm:justify-between xl:col-span-5">
-                <div className="min-h-[20px]">
-                  {formError && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600">
-                      <Icon name="alertTriangle" className="h-3.5 w-3.5" />
-                      {formError}
-                    </span>
-                  )}
-                </div>
-
-                <Button type="submit" disabled={formLoading} className="h-10 whitespace-nowrap px-4">
-                  {formLoading ? 'Đang tạo...' : '+ Tạo tài khoản'}
-                </Button>
-              </div>
-            </form>
-          </section>
-        )}
-
-        {/* Bảng danh sách */}
-        {loading ? (
-          <div className="flex min-h-[220px] items-center justify-center">
-            <div className="flex items-center gap-2.5 rounded-panel border border-line bg-white px-4 py-3 text-sm text-ink-500 shadow-card">
-              <Icon name="refresh" className="h-4 w-4 animate-spin text-cobalt-600" />
-              Đang tải danh sách người dùng...
-            </div>
-          </div>
-        ) : (
-          <section className="overflow-hidden rounded-panel border border-line bg-white shadow-card">
-            <div className="flex flex-col gap-2 border-b border-ink-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div>
-                <h4 className="text-sm font-bold text-ink-900">Danh sách tài khoản</h4>
-                <p className="mt-0.5 text-xs text-ink-400">
-                  Quản lý vai trò, trạng thái và thao tác cho từng tài khoản.
-                </p>
-              </div>
-              <span className="font-data text-[11px] font-semibold text-ink-400">
-                Tổng {users.length} tài khoản
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] table-fixed text-sm">
-                <colgroup>
-                  <col className="w-[58px]" />
-                  <col className="w-[190px]" />
-                  <col className="w-[250px]" />
-                  <col className="w-[150px]" />
-                  <col className="w-[135px]" />
-                  <col className="w-[130px]" />
-                  <col className="w-[205px]" />
-                </colgroup>
-
-                <thead className="border-b border-line bg-ink-50/80">
-                  <tr>
-                    {['#', 'Tài khoản', 'Họ tên / Email', 'Vai trò', 'Trạng thái', 'Ngày tạo', 'Thao tác'].map((h) => (
-                      <th
-                        key={h}
-                        className="whitespace-nowrap px-4 py-3 text-left font-data text-[10px] font-bold uppercase tracking-[0.08em] text-ink-500"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-ink-100">
-                  {users.map((u, idx) => (
-                    <tr key={u.id} className="bg-white transition-colors hover:bg-cobalt-50/30">
-                      <td className="px-4 py-4 font-data text-xs text-ink-300">
-                        {idx + 1}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cobalt-700 text-xs font-bold text-white shadow-sm">
-                            {u.username?.[0]?.toUpperCase()}
-                          </div>
-                          <span className="truncate font-semibold text-ink-900">
-                            {u.username}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-medium text-ink-700">
-                            {u.full_name || <span className="italic text-ink-300">—</span>}
-                          </div>
-                          <div className="mt-1 truncate font-data text-[11px] text-ink-400">
-                            {u.email || ''}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <select
-                          value={u.role}
-                          onChange={(e) => handleRoleChange(u, e.target.value)}
-                          className={`h-9 w-full rounded-control border px-3 font-data text-xs font-semibold outline-none transition focus:ring-2 focus:ring-cobalt-500/15 ${
-                            u.role === 'admin'
-                              ? 'border-gold-300 bg-gold-100 text-gold-700'
-                              : 'border-cobalt-100 bg-cobalt-50 text-cobalt-700'
-                          }`}
-                        >
-                          <option value="user">Cán bộ</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <Badge tone={u.is_active ? 'success' : 'danger'} dot>
-                          {u.is_active ? 'Hoạt động' : 'Bị khoá'}
-                        </Badge>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 font-data text-xs text-ink-500">
-                        {u.created_at ? new Date(u.created_at).toLocaleDateString('vi-VN') : '—'}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-2 whitespace-nowrap">
-                          <button
-                            onClick={() => handleToggleActive(u)}
-                            className={`inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-xs font-semibold transition ${
-                              u.is_active
-                                ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            }`}
-                          >
-                            <Icon name={u.is_active ? 'lock' : 'unlock'} className="h-3.5 w-3.5" />
-                            {u.is_active ? 'Khoá' : 'Mở'}
-                          </button>
-
-                          <button
-                            onClick={() => handleDelete(u)}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-control border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
-                          >
-                            <Icon name="trash" className="h-3.5 w-3.5" />
-                            Xóa
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-
-                  {users.length === 0 && (
-                    <tr>
-                      <td colSpan={7}>
-                        <EmptyState icon="users" title="Chưa có người dùng nào" />
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
+    <section className="admin-page">
+      <div className="admin-page-heading">
+        <div><h1>Quản lý người dùng</h1><p>Quản lý tài khoản và quyền truy cập hệ thống.</p></div>
+        <button type="button" className="admin-button admin-primary" disabled={pending}
+          onClick={() => { setMutationError(''); drawer.current.showModal(); }}><Plus size={16} />Tạo tài khoản</button>
       </div>
-    </div>
+      {success && <p role="status" className="admin-notice">{success}</p>}
+      <div className="admin-panel" aria-busy={loading}>
+        <div className="admin-toolbar">
+          <input className="admin-input" aria-label="Tìm tài khoản" placeholder="Tìm tài khoản…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select className="admin-input" aria-label="Lọc theo vai trò" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="">Mọi vai trò</option><option value="admin">Quản trị viên</option><option value="user">Cán bộ</option>
+          </select>
+          <select className="admin-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Mọi trạng thái</option><option value="true">Hoạt động</option><option value="false">Bị khóa</option>
+          </select>
+        </div>
+        {loading ? <p role="status" className="admin-state">Đang tải tài khoản…</p> :
+          listError ? <div role="alert" className="admin-state">{listError} <button type="button" className="admin-button" onClick={() => fetchUsers()}>Thử lại</button></div> :
+            !visibleUsers.length ? <p className="admin-state">{users.length ? 'Không có tài khoản khớp bộ lọc.' : 'Chưa có tài khoản.'}</p> :
+              <div className="admin-grid-scroll" role="region" aria-label="Danh sách tài khoản" tabIndex={0}>
+                <table className="admin-grid"><thead><tr>
+                  {['Tài khoản', 'Họ tên / Email', 'Vai trò', 'Trạng thái', 'Ngày tạo', 'Thao tác'].map((label) => <th scope="col" key={label}>{label}</th>)}
+                </tr></thead><tbody>
+                  {visibleUsers.map((user) => <tr key={user.id}>
+                    <td><div className="admin-identity"><b aria-hidden="true">{user.username.charAt(0).toUpperCase()}</b><strong>{user.username}</strong></div></td>
+                    <td>{user.full_name || '—'}{user.email && <span className="block text-ink-500">{user.email}</span>}</td>
+                    <td><span className={user.role === 'admin' ? 'admin-role' : ''}>{roleName(user.role)}</span></td>
+                    <td><Badge tone={user.is_active ? 'success' : 'ink'} dot>{user.is_active ? 'Hoạt động' : 'Bị khóa'}</Badge></td>
+                    <td>{user.created_at ? new Date(user.created_at).toLocaleDateString('vi-VN') : '—'}</td>
+                    <td><button className="admin-icon-button" type="button" aria-label={'Thao tác cho ' + user.username} disabled={pending}
+                      onClick={() => { setSelectedUser(user); options.current.showModal(); }}><MoreHorizontal size={18} /></button></td>
+                  </tr>)}
+                </tbody></table>
+              </div>}
+      </div>
+      <dialog ref={drawer} className="admin-drawer admin-right" aria-labelledby="new-account-heading" onCancel={preventCancelWhilePending}>
+        <div className="admin-panel-header">
+          <h2 id="new-account-heading">Tạo tài khoản</h2>
+          <button type="button" className="admin-icon-button" aria-label="Đóng biểu mẫu" disabled={pending} onClick={() => drawer.current.close()}><X size={18} /></button>
+        </div>
+        <form className="admin-form" onSubmit={(event) => submit(event, true)}>
+          <label>Tên đăng nhập *<input autoFocus className="admin-input" autoComplete="off" required minLength={3} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
+          <label>Mật khẩu *<input className="admin-input" type="password" autoComplete="new-password" required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+          <label>Họ và tên<input className="admin-input" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
+          <label>Email<input className="admin-input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          <label>Vai trò<select className="admin-input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <option value="user">Cán bộ</option><option value="admin">Quản trị viên</option>
+          </select></label>
+          {mutationError && <p role="alert" className="admin-error">{mutationError}</p>}
+          <button type="submit" className="admin-button admin-primary" disabled={pending}>{pending ? 'Đang tạo…' : 'Tạo tài khoản'}</button>
+        </form>
+      </dialog>
+      <dialog ref={options} className="admin-confirm" aria-labelledby="account-actions-heading">
+        <h2 id="account-actions-heading">Thao tác · {selectedUser?.username}</h2>
+        <div className="admin-form px-0">
+          <button type="button" className="admin-button" autoFocus onClick={() => options.current.close()}>Hủy</button>
+          <button type="button" className="admin-button" onClick={() => confirm(selectedUser, 'role')}>Đổi vai trò</button>
+          <button type="button" className="admin-button" onClick={() => confirm(selectedUser, 'toggle')}>{selectedUser?.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}</button>
+          {selectedUser?.username !== localStorage.getItem('username') &&
+            <button type="button" className="admin-button admin-error" onClick={() => confirm(selectedUser, 'delete')}>Xóa tài khoản</button>}
+        </div>
+      </dialog>
+      <dialog ref={confirmation} className="admin-confirm" aria-labelledby="confirm-account-heading" onCancel={preventCancelWhilePending}>
+        <h2 id="confirm-account-heading">{action?.label}</h2>
+        <p className="mt-2"><strong>{action?.user.username}</strong> · {action?.detail}</p>
+        <form className="admin-form px-0 pb-0" onSubmit={(event) => submit(event, false)}>
+          {action?.kind === 'delete' && <label>Nhập tên đăng nhập để xác nhận<input className="admin-input" value={typedUsername} onChange={(e) => setTypedUsername(e.target.value)} autoComplete="off" /></label>}
+          {mutationError && <p role="alert" className="admin-error">{mutationError}</p>}
+          <div className="flex justify-end gap-2">
+            <button autoFocus type="button" className="admin-button" disabled={pending} onClick={() => confirmation.current.close()}>Hủy</button>
+            <button type="submit" className={'admin-button ' + (action?.kind === 'delete' ? 'admin-danger' : 'admin-primary')} disabled={pending || (action?.kind === 'delete' && typedUsername !== action.user.username)}>
+              {pending ? 'Đang xử lý…' : 'Xác nhận'}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </section>
   );
-};
-
-export default UserManagement;
+}

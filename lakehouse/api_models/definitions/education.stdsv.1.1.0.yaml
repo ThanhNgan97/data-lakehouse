@@ -1,0 +1,57 @@
+dataset_id: education.stdsv
+model_version: "1.1.0"
+schema_version: "1.0.0"
+json_schema_path: stdsv.schema.json
+bronze_prefix: bronze/api/education/stdsv/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MASV, F_TENLOP, F_MANG]
+business_key: [record_id]
+silver_table: lakehouse.silver.stdsv
+quarantine_table: lakehouse.silver.stdsv_quarantine
+fields:
+  - {name: F_MASV, type: string, nullable: true}
+  - {name: F_NHHKV, type: string, nullable: true}
+  - {name: F_NHHKV2, type: string, nullable: true}
+  - {name: F_NHHKR, type: string, nullable: true}
+  - {name: F_TENLOP, type: string, nullable: true}
+  - {name: F_MANG, type: string, nullable: true}
+  - {name: F_MAKH, type: string, nullable: true}
+  - {name: F_HKV, type: string, nullable: true}
+  - {name: F_NHV, type: string, nullable: true}
+  - {name: F_LDR, type: string, nullable: true}
+  - {name: F_HKR, type: string, nullable: true}
+  - {name: F_NHR, type: string, nullable: true}
+  - {name: F_HDIEN, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MASV: F_MASV
+  F_NHHKV: F_NHHKV
+  F_NHHKV2: F_NHHKV2
+  F_NHHKR: F_NHHKR
+  F_TENLOP: F_TENLOP
+  F_MANG: F_MANG
+  F_MAKH: F_MAKH
+  F_HKV: F_HKV
+  F_NHV: F_NHV
+  F_LDR: F_LDR
+  F_HKR: F_HKR
+  F_NHR: F_NHR
+  F_HDIEN: F_HDIEN
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_stdsv
+silver_kubernetes: true
+dbt_selector: agg_stdsv_co_cau_sinh_vien
+gold_table: lakehouse.gold.stdsv
+dashboard_slug: auto-stdsv
+superset_dimensions: [f_mang, f_makh, f_tenlop, f_hdien]
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    stdsv: stdsv_alias
+    stdsv_co_cau_sinh_vien: stdsv_report_alias
+  expected_models: [fct_stdsv, agg_stdsv_co_cau_sinh_vien]
+  expected_tests: [stdsv_grain, stdsv_report_reconciliation]

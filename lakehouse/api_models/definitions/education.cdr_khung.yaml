@@ -1,0 +1,46 @@
+dataset_id: education.cdr_khung
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: cdr_khung.schema.json
+bronze_prefix: bronze/api/education/cdr_khung/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [CDR_KHUNG_ID, F_MANG, F_KHOAHOC]
+business_key: [record_id]
+silver_table: lakehouse.silver.cdr_khung
+quarantine_table: lakehouse.silver.cdr_khung_quarantine
+fields:
+  - {name: CDR_KHUNG_ID, type: string, nullable: true}
+  - {name: F_MANG, type: string, nullable: true}
+  - {name: F_KHOAHOC, type: string, nullable: true}
+  - {name: F_HDDT, type: string, nullable: true}
+  - {name: F_MAHEDT, type: string, nullable: true}
+  - {name: CDR_PLO_ID, type: string, nullable: true}
+  - {name: CDR_DIEN_GIAI_PLO_ND, type: string, nullable: true}
+  - {name: CDR_DIEN_GIAI_PLO_ND_VN, type: string, nullable: true}
+  - {name: CDR_KHUNG_PLO_TRONG_SO, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  CDR_KHUNG_ID: CDR_KHUNG_ID
+  F_MANG: F_MANG
+  F_KHOAHOC: F_KHOAHOC
+  F_HDDT: F_HDDT
+  F_MAHEDT: F_MAHEDT
+  CDR_PLO_ID: CDR_PLO_ID
+  CDR_DIEN_GIAI_PLO_ND: CDR_DIEN_GIAI_PLO_ND
+  CDR_DIEN_GIAI_PLO_ND_VN: CDR_DIEN_GIAI_PLO_ND_VN
+  CDR_KHUNG_PLO_TRONG_SO: CDR_KHUNG_PLO_TRONG_SO
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_cdr_khung
+gold_table: lakehouse.gold.cdr_khung
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    cdr_khung: cdr_khung_alias
+  expected_models: [fct_cdr_khung]
+  expected_tests: [cdr_khung_grain]

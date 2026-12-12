@@ -2,6 +2,8 @@ from pathlib import Path
 import sys
 import unittest
 from types import SimpleNamespace
+
+from api_dataset_registry import DATASETS
 from unittest.mock import patch
 
 from airflow.exceptions import AirflowException, AirflowFailException
@@ -21,26 +23,10 @@ SPARK_DIR = "/opt/airflow/spark"
 if SPARK_DIR not in sys.path:
     sys.path.insert(0, SPARK_DIR)
 
-from api_dataset_registry import DATASETS
 from gx_airflow_adapter import GXAirflowError
 
 
-EXPECTED_TASKS = (
-    "api_preflight",
-    "ingest_bronze",
-    "validate_bronze",
-    "process_silver",
-    "gx_validate_silver",
-    "publish_silver_candidate",
-    "validate_silver",
-    "prepare_gold",
-    "process_gold",
-    "validate_gold",
-    "gx_validate_gold",
-    "gx_reconcile_silver_gold",
-    "publish_gold",
-    "trino_smoke_test",
-)
+
 
 GX_TASKS = {
     "gx_validate_silver", "publish_silver_candidate",
@@ -87,49 +73,17 @@ class ApiDatasetPipelineDagTest(
             )
         )
 
-    def test_exact_fourteen_visible_tasks(self):
+    def test_api_sources_choose_registered_or_bronze_only_flow(self):
+        router = self.dag.get_task("choose_api_flow")
+        self.assertEqual(router.downstream_task_ids, {"api_preflight", "ingest_unregistered"})
+        self.assertEqual(router.python_callable(SimpleNamespace(conf={})), "ingest_unregistered")
         self.assertEqual(
-            tuple(
-                task.task_id
-                for task in self.dag.tasks
-            ),
-            EXPECTED_TASKS,
+            router.python_callable(SimpleNamespace(conf={"dataset_id": "education.learning_outcomes"})),
+            "api_preflight",
         )
-
-    def test_task_graph_is_linear(self):
-        for index, task_id in enumerate(
-            EXPECTED_TASKS
-        ):
-            task = self.dag.get_task(task_id)
-
-            expected_upstream = (
-                set()
-                if index == 0
-                else {
-                    EXPECTED_TASKS[
-                        index - 1
-                    ]
-                }
-            )
-            expected_downstream = (
-                set()
-                if index
-                == len(EXPECTED_TASKS) - 1
-                else {
-                    EXPECTED_TASKS[
-                        index + 1
-                    ]
-                }
-            )
-
-            self.assertEqual(
-                task.upstream_task_ids,
-                expected_upstream,
-            )
-            self.assertEqual(
-                task.downstream_task_ids,
-                expected_downstream,
-            )
+        generic = self.dag.get_task("ingest_unregistered")
+        self.assertIsInstance(generic, SparkKubernetesOperator)
+        self.assertEqual(generic.downstream_task_ids, set())
 
     def test_ingest_uses_kubernetes_operator(self):
         task = self.dag.get_task("ingest_bronze")
@@ -163,7 +117,10 @@ class ApiDatasetPipelineDagTest(
         for task_id in GX_TASKS:
             self.assertIsInstance(self.dag.get_task(task_id), PythonOperator)
         for task in self.dag.tasks:
-            if task.task_id not in GX_TASKS | {"api_preflight", "ingest_bronze"}:
+            if task.task_id not in GX_TASKS | {
+                "choose_api_flow", "ingest_unregistered", "api_preflight", "ingest_bronze",
+                "process_silver_enabled", "process_gold_enabled",
+            }:
                 self.assertIsInstance(task, BashOperator)
 
     def test_non_retryable_gx_failure_fails_immediately(self):
@@ -241,24 +198,10 @@ class ApiDatasetPipelineDagTest(
     def test_checkpoint_updates_are_serialized(self):
         self.assertEqual(self.dag.max_active_runs, 1)
 
-    def test_trigger_ui_param_is_registry_driven(
-        self,
-    ):
-        param = self.dag.params.get_param(
-            "dataset_id"
-        )
-
-        self.assertEqual(
-            param.schema.get("type"),
-            "string",
-        )
-        self.assertEqual(
-            param.schema.get("enum"),
-            sorted(DATASETS),
-        )
-        self.assertFalse(
-            param.has_value,
-        )
+    def test_trigger_allows_a_source_without_dataset(self):
+        param = self.dag.params.get_param("dataset_id")
+        self.assertEqual(param.schema.get("type"), ["null", "string"])
+        self.assertIsNone(param.value)
 
     def test_dag_has_no_business_field_leakage(
         self,

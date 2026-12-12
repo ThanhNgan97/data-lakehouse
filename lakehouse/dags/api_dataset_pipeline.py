@@ -1,10 +1,11 @@
+import os
 import sys
 from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.models.param import Param
 from airflow.operators.bash import BashOperator
-from airflow.operators.python import PythonOperator, ShortCircuitOperator
+from airflow.operators.python import BranchPythonOperator, PythonOperator, ShortCircuitOperator
 from airflow.providers.cncf.kubernetes.operators.spark_kubernetes import (
     SparkKubernetesOperator,
 )
@@ -15,11 +16,8 @@ SPARK_DIR = "/opt/airflow/spark"
 if SPARK_DIR not in sys.path:
     sys.path.insert(0, SPARK_DIR)
 
-from api_dataset_registry import DATASETS, get_dataset_config
+from api_dataset_registry import MODEL_VERSION, get_dataset_config
 from api_dataset_orchestration import command_api_preflight
-
-
-REGISTERED_DATASET_IDS = sorted(DATASETS)
 
 
 default_args = {
@@ -37,6 +35,8 @@ COMMON_ENV = {
         "{{ dag_run.conf.get('dataset_id', '') "
         "if dag_run else '' }}"
     ),
+    "API_MODEL_VERSION": "{{ dag_run.conf.get('model_version') or '' if dag_run else '' }}",
+    "SOURCE_CHECKPOINT_ID": "{{ dag_run.conf.get('source_checkpoint_id') or '' if dag_run else '' }}",
     "AIRFLOW_RUN_ID": "{{ run_id }}",
     "SOURCE_API_URL": (
         "{{ dag_run.conf.get('source_api_url', '') "
@@ -63,13 +63,19 @@ def api_preflight_should_continue(**context) -> bool:
     dag_run = context.get("dag_run")
     conf = dag_run.conf if dag_run and dag_run.conf else {}
     dataset_id = conf.get("dataset_id") or context["params"].get("dataset_id")
-    config = get_dataset_config(dataset_id)
-    result = command_api_preflight(
-        config,
-        context["run_id"],
-        source_url_override=conf.get("source_api_url", ""),
-        source_api_key_override=conf.get("source_api_key", ""),
-    )
+    config = get_dataset_config(dataset_id, conf.get("model_version"))
+    version_token = MODEL_VERSION.set(conf.get("model_version"))
+    try:
+        result = command_api_preflight(
+            config,
+            context["run_id"],
+            source_url_override=conf.get("source_api_url", ""),
+            source_api_key_override=conf.get("source_api_key") if conf.get("source_id") else conf.get("source_api_key") or None,
+            source_options=conf.get("source_options"),
+            source_checkpoint_id=conf.get("source_checkpoint_id"),
+        )
+    finally:
+        MODEL_VERSION.reset(version_token)
     has_changes = result.fetched_count > 0
     print(f"API_PREFLIGHT_HAS_CHANGES={has_changes}")
     return has_changes
@@ -86,9 +92,11 @@ def run_gx_api_quality_gate(**context):
     dataset_id = dataset_id or context.get("params", {}).get("dataset_id")
     if not dataset_id:
         raise ValueError("dataset_id is required for the GX API gate")
+    config = get_dataset_config(dataset_id, dag_run.conf.get("model_version") if dag_run else None)
     try:
         return validate_api_candidate_dataset(
             dataset_id=str(dataset_id),
+            contract_version=config.gx_contract_version,
             run_id=str(context.get("run_id") or ""),
         )
     except GXAirflowError as exc:
@@ -132,10 +140,14 @@ def run_gx_gold_quality_gate(**context):
     if not dataset_id:
         raise ValueError("dataset_id is required for the GX Gold gate")
     try:
-        return validate_dbt_gold_candidate(
-            dataset_id=str(dataset_id),
-            run_id=str(context.get("run_id") or ""),
-        )
+        token = MODEL_VERSION.set(dag_run.conf.get("model_version") if dag_run else None)
+        try:
+            return validate_dbt_gold_candidate(
+                dataset_id=str(dataset_id),
+                run_id=str(context.get("run_id") or ""),
+            )
+        finally:
+            MODEL_VERSION.reset(token)
     except GXAirflowError as exc:
         if exc.code in NON_RETRYABLE or not exc.retryable:
             raise AirflowFailException(str(exc)) from exc
@@ -154,10 +166,14 @@ def run_gx_reconciliation_gate(**context):
     if not dataset_id:
         raise ValueError("dataset_id is required for GX reconciliation")
     try:
-        return reconcile_dbt_gold_candidate(
-            dataset_id=str(dataset_id),
-            run_id=str(context.get("run_id") or ""),
-        )
+        token = MODEL_VERSION.set(dag_run.conf.get("model_version") if dag_run else None)
+        try:
+            return reconcile_dbt_gold_candidate(
+                dataset_id=str(dataset_id),
+                run_id=str(context.get("run_id") or ""),
+            )
+        finally:
+            MODEL_VERSION.reset(token)
     except GXAirflowError as exc:
         if exc.code in NON_RETRYABLE or not exc.retryable:
             raise AirflowFailException(str(exc)) from exc
@@ -180,7 +196,7 @@ def publish_gx_approved_gold_candidate(**context):
     reconciliation_result = ti.xcom_pull(task_ids="gx_reconcile_silver_gold")
     try:
         publish(
-            get_dataset_config(str(dataset_id)),
+            get_dataset_config(str(dataset_id), dag_run.conf.get("model_version") if dag_run else None),
             str(context.get("run_id") or ""),
             gx_gold_result=gold_result,
             gx_reconciliation_result=reconciliation_result,
@@ -195,6 +211,28 @@ def publish_gx_approved_gold_candidate(**context):
     }
 
 
+def select_api_flow(dag_run=None, params=None):
+    conf = dag_run.conf if dag_run and dag_run.conf else {}
+    return "api_preflight" if (conf.get("dataset_id") or (params or {}).get("dataset_id")) else "ingest_unregistered"
+
+
+def model_stage_enabled(stage_field, dag_run=None, params=None):
+    conf = dag_run.conf if dag_run and dag_run.conf else {}
+    dataset_id = conf.get("dataset_id") or (params or {}).get("dataset_id")
+    config = get_dataset_config(dataset_id, conf.get("model_version"))
+    enabled = bool(getattr(config, stage_field))
+    if enabled:
+        from gx_route_resolver import resolve_route
+
+        layers = ("bronze", "silver") if stage_field == "silver_processor" else ("gold", "reconciliation")
+        for layer in layers:
+            resolve_route(
+                dataset_id=dataset_id, data_layer=layer, source_kind="api",
+                execution_engine="sql", contract_version=config.gx_contract_version,
+            )
+    return enabled
+
+
 with DAG(
     "api_dataset_pipeline",
     default_args=default_args,
@@ -205,8 +243,9 @@ with DAG(
     schedule_interval=None,
     start_date=datetime(2026, 1, 1),
     catchup=False,
+    is_paused_upon_creation=False,
     max_active_runs=1,
-    template_searchpath=["/opt/airflow/k8s/spark/templates"],
+    template_searchpath=os.getenv("SPARK_TEMPLATE_SEARCHPATH", "/opt/airflow/k8s/spark/templates").split(os.pathsep),
     tags=[
         "lakehouse",
         "api",
@@ -214,16 +253,35 @@ with DAG(
     ],
     params={
         "dataset_id": Param(
-            type="string",
-            enum=REGISTERED_DATASET_IDS,
+            None,
+            type=["null", "string"],
             title="Dataset",
             description=(
-                "Choose the registered API dataset to process. "
-                "The selected value is validated before the DAG run is created."
+                "Optional model ID for manual API runs. "
+                "Portal runs use the model attached to the source."
             ),
         ),
     },
 ) as dag:
+    choose_api_flow = BranchPythonOperator(
+        task_id="choose_api_flow",
+        python_callable=select_api_flow,
+    )
+    ingest_unregistered = SparkKubernetesOperator(
+        task_id="ingest_unregistered",
+        application_file="spark-api-dataset-airflow.yaml",
+        params={"command": "ingest-unregistered"},
+        namespace="lakehouse-spark",
+        kubernetes_conn_id="kubernetes_default",
+        get_logs=True,
+        log_events_on_failure=True,
+        startup_timeout_seconds=600,
+        delete_on_termination=True,
+        pool="spark_k8s",
+        retries=1,
+    )
+    choose_api_flow >> ingest_unregistered
+
     api_preflight = ShortCircuitOperator(
         task_id="api_preflight",
         python_callable=api_preflight_should_continue,
@@ -280,6 +338,16 @@ with DAG(
         append_env=True,
     )
 
+    process_silver_enabled = ShortCircuitOperator(
+        task_id="process_silver_enabled",
+        python_callable=model_stage_enabled,
+        op_kwargs={"stage_field": "silver_processor"},
+    )
+    process_gold_enabled = ShortCircuitOperator(
+        task_id="process_gold_enabled",
+        python_callable=model_stage_enabled,
+        op_kwargs={"stage_field": "dbt_selector"},
+    )
     prepare_gold = BashOperator(
         task_id="prepare_gold",
         bash_command=runner_command("prepare-gold"),
@@ -331,13 +399,16 @@ with DAG(
     )
 
     (
-        api_preflight
+        choose_api_flow
+        >> api_preflight
         >> ingest_bronze
+        >> process_silver_enabled
         >> validate_bronze
         >> process_silver
         >> gx_validate_silver
         >> publish_silver_candidate
         >> validate_silver
+        >> process_gold_enabled
         >> prepare_gold
         >> process_gold
         >> validate_gold

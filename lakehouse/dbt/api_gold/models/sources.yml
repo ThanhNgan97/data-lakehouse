@@ -1,5 +1,11 @@
 version: 2
 sources:
+  - name: published_gold
+    database: "{{ env_var('DBT_TARGET_CATALOG', 'lakehouse') }}"
+    schema: gold
+    tables:
+      - name: ctdng
+      - name: ctdmh
   - name: silver
     database: "{{ env_var('DBT_TARGET_CATALOG', 'lakehouse') }}"
     schema: silver
@@ -9,3 +15,48 @@ sources:
         description: Demo/assumed source contract, not a verified production CTU IOC contract.
       - name: learning_outcomes
         description: Program-period source; only da_xoa=false records enter Gold.
+      - name: student_course_results
+        description: One row per source snapshot record.
+      - name: stdsv
+        description: Current student information snapshot from STDSV.
+      - name: adhocphantuongduong
+      - name: cdr_dtb_plo_tonghop
+      - name: cdr_khung
+      - name: cdr_plo
+      - name: ckhoahoc
+      - name: cphanloaihocphan
+      - name: ctdhedt
+      - name: ctdkhoi
+      - name: ctdmh
+      - name: ctdng
+      - name: ctdngss_tonghop
+      - name: ctdnhomng
+      - name: cthdthn
+      - name: danhsachxemhocphi_tonghop
+      - name: dgrl_ket_qua_danh_gia_tonghop
+      - name: dgrl_kq_cap_th_tonghop
+      - name: dgrl_kq_tong_hop_tonghop
+      - name: dgrl_td_muc_xep_loai_tonghop
+      - name: diemnh
+      - name: diemnohp_tonghop
+      - name: diemth
+      - name: diem_i_tonghop
+      - name: dkhungtctn
+      - name: dloptn
+      - name: doimamh
+      - name: dtdloaicc
+      - name: dtdquydoi
+      - name: dtdxeploai
+      - name: dtdxeploairl
+      - name: gngayhk
+      - name: hchitiethocphi_tonghop
+      - name: hdnk_td_phan_loai_hd
+      - name: kbangkenckh_tonghop
+      - name: kdmdetaich_tonghop
+      - name: kdmdetaincq_tonghop
+      - name: kdmdetaisvnckhcq_tonghop
+      - name: kdmdetai_tonghop
+      - name: ksvthuchiendetaich_tonghop
+      - name: ksvthuchiendetaincq_tonghop
+      - name: ksvthuchiendetai_tonghop
+      - name: stdtd

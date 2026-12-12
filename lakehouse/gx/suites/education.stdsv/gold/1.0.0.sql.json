@@ -1,0 +1,42 @@
+{
+  "format": "lakehouse-sql-suite/v1",
+  "expectations": [
+    {
+      "id": "gold.non_empty",
+      "type": "volume",
+      "severity": "critical",
+      "description": "non empty",
+      "query": "SELECT count(*) FROM {data_asset_ref}",
+      "success": {
+        "operator": "gte",
+        "value": 1
+      }
+    },
+    {
+      "id": "gold.invalid_grain",
+      "type": "duplicate_ratio",
+      "severity": "warning",
+      "description": "invalid grain",
+      "query": "SELECT count(*) - count(DISTINCT source_record_id) FROM {data_asset_ref}",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    },
+    {
+      "id": "gold.missing_lineage",
+      "type": "null_ratio",
+      "severity": "critical",
+      "description": "missing lineage",
+      "query": "SELECT count(*) FROM {data_asset_ref} WHERE source_record_id IS NULL OR source_record_checksum IS NULL",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    }
+  ],
+  "suite_name": "stdsv_gold",
+  "suite_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "effective_from": "2026-12-07"
+}

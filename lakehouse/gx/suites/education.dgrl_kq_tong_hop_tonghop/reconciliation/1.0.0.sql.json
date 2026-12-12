@@ -1,0 +1,31 @@
+{
+  "format": "lakehouse-sql-suite/v1",
+  "expectations": [
+    {
+      "id": "reconciliation.row_count",
+      "type": "row_count_match",
+      "severity": "critical",
+      "description": "row count",
+      "query": "SELECT abs((SELECT count(*) FROM lakehouse.silver.dgrl_kq_tong_hop_tonghop) - (SELECT count(*) FROM lakehouse.gold.dgrl_kq_tong_hop_tonghop))",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    },
+    {
+      "id": "reconciliation.lineage",
+      "type": "column_reconciliation",
+      "severity": "critical",
+      "description": "lineage",
+      "query": "SELECT count(*) FROM lakehouse.silver.dgrl_kq_tong_hop_tonghop s\n FULL OUTER JOIN lakehouse.gold.dgrl_kq_tong_hop_tonghop g ON s.record_id = g.source_record_id\n WHERE s.record_id IS NULL OR g.source_record_id IS NULL\n OR s._record_checksum IS DISTINCT FROM g.source_record_checksum",
+      "success": {
+        "operator": "eq",
+        "value": 0
+      }
+    }
+  ],
+  "suite_name": "dgrl_kq_tong_hop_tonghop_reconciliation",
+  "suite_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "effective_from": "2026-12-08"
+}

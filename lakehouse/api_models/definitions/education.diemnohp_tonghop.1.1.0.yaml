@@ -1,0 +1,119 @@
+dataset_id: education.diemnohp_tonghop
+model_version: "1.1.0"
+schema_version: "1.0.0"
+json_schema_path: diemnohp_tonghop.schema.json
+bronze_prefix: bronze/api/education/diemnohp_tonghop/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MASV, F_MAMH, F_MANH]
+business_key: [record_id]
+silver_table: lakehouse.silver.diemnohp_tonghop
+quarantine_table: lakehouse.silver.diemnohp_tonghop_quarantine
+fields:
+  - {name: F_MASV, type: string, nullable: true}
+  - {name: F_MAMH, type: string, nullable: true}
+  - {name: F_MANH, type: string, nullable: true}
+  - {name: F_DIEMBT, type: string, nullable: true}
+  - {name: F_TO, type: string, nullable: true}
+  - {name: F_DIEM1, type: string, nullable: true}
+  - {name: F_DIEM2, type: string, nullable: true}
+  - {name: F_DIEMTL, type: string, nullable: true}
+  - {name: F_LOCKDM, type: string, nullable: true}
+  - {name: F_APPEND, type: string, nullable: true}
+  - {name: F_DIEML3, type: string, nullable: true}
+  - {name: F_MAMHBT, type: string, nullable: true}
+  - {name: F_MANHBT, type: string, nullable: true}
+  - {name: F_DIEM, type: string, nullable: true}
+  - {name: F_MANG, type: string, nullable: true}
+  - {name: F_FLAG, type: string, nullable: true}
+  - {name: F_KTRA1, type: string, nullable: true}
+  - {name: F_KTRA2, type: string, nullable: true}
+  - {name: F_MALP, type: string, nullable: true}
+  - {name: F_LIET, type: string, nullable: true}
+  - {name: F_DIEMTP1, type: string, nullable: true}
+  - {name: F_DIEMTP2, type: string, nullable: true}
+  - {name: F_FLAGNG, type: string, nullable: true}
+  - {name: F_DIEMPL1, type: string, nullable: true}
+  - {name: F_DIEMPL2, type: string, nullable: true}
+  - {name: F_PHACH, type: string, nullable: true}
+  - {name: F_PHACH2, type: string, nullable: true}
+  - {name: F_XETTN, type: string, nullable: true}
+  - {name: F_DIEM4, type: string, nullable: true}
+  - {name: F_DIEMCHU, type: string, nullable: true}
+  - {name: F_TICHLUY, type: string, nullable: true}
+  - {name: F_TICHLUY1, type: string, nullable: true}
+  - {name: F_VPQC, type: string, nullable: true}
+  - {name: F_TICHLUYCU, type: string, nullable: true}
+  - {name: F_KHOANHAPDIEM, type: string, nullable: true}
+  - {name: F_TICHLUYTAM, type: string, nullable: true}
+  - {name: F_TICHLUY1TAM, type: string, nullable: true}
+  - {name: F_CTDT, type: string, nullable: true}
+  - {name: F_MHBB, type: string, nullable: true}
+  - {name: F_CTDT2, type: string, nullable: true}
+  - {name: F_MHBB2, type: string, nullable: true}
+  - {name: F_TICHLUY2, type: string, nullable: true}
+  - {name: F_NODE, type: string, nullable: true}
+  - {name: F_NAM_HOC, type: string, nullable: true}
+  - {name: F_HOC_KY, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MASV: F_MASV
+  F_MAMH: F_MAMH
+  F_MANH: F_MANH
+  F_DIEMBT: F_DIEMBT
+  F_TO: F_TO
+  F_DIEM1: F_DIEM1
+  F_DIEM2: F_DIEM2
+  F_DIEMTL: F_DIEMTL
+  F_LOCKDM: F_LOCKDM
+  F_APPEND: F_APPEND
+  F_DIEML3: F_DIEML3
+  F_MAMHBT: F_MAMHBT
+  F_MANHBT: F_MANHBT
+  F_DIEM: F_DIEM
+  F_MANG: F_MANG
+  F_FLAG: F_FLAG
+  F_KTRA1: F_KTRA1
+  F_KTRA2: F_KTRA2
+  F_MALP: F_MALP
+  F_LIET: F_LIET
+  F_DIEMTP1: F_DIEMTP1
+  F_DIEMTP2: F_DIEMTP2
+  F_FLAGNG: F_FLAGNG
+  F_DIEMPL1: F_DIEMPL1
+  F_DIEMPL2: F_DIEMPL2
+  F_PHACH: F_PHACH
+  F_PHACH2: F_PHACH2
+  F_XETTN: F_XETTN
+  F_DIEM4: F_DIEM4
+  F_DIEMCHU: F_DIEMCHU
+  F_TICHLUY: F_TICHLUY
+  F_TICHLUY1: F_TICHLUY1
+  F_VPQC: F_VPQC
+  F_TICHLUYCU: F_TICHLUYCU
+  F_KHOANHAPDIEM: F_KHOANHAPDIEM
+  F_TICHLUYTAM: F_TICHLUYTAM
+  F_TICHLUY1TAM: F_TICHLUY1TAM
+  F_CTDT: F_CTDT
+  F_MHBB: F_MHBB
+  F_CTDT2: F_CTDT2
+  F_MHBB2: F_MHBB2
+  F_TICHLUY2: F_TICHLUY2
+  F_NODE: F_NODE
+  F_NAM_HOC: F_NAM_HOC
+  F_HOC_KY: F_HOC_KY
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: agg_diemnohp_ket_qua_hoc_phan
+gold_table: lakehouse.gold.diemnohp_tonghop
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    diemnohp_tonghop: diemnohp_tonghop_alias
+    diemnohp_ket_qua_hoc_phan: diemnohp_report_alias
+  expected_models: [fct_diemnohp_tonghop, agg_diemnohp_ket_qua_hoc_phan]
+  expected_tests: [diemnohp_tonghop_grain, diemnohp_report_reconciliation]

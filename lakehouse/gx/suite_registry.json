@@ -1,5 +1,101 @@
 {
   "suites": [
+  {
+    "name": "stdsv_bronze",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/bronze/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_silver",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/silver/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_gold",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/gold/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "stdsv_reconciliation",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-07",
+    "definitions": {
+      "sql": "suites/education.stdsv/reconciliation/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_bronze",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/bronze/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_silver",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/silver/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_gold",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/gold/1.0.0.sql.json"
+    }
+  },
+  {
+    "name": "student_course_results_reconciliation",
+    "version": "1.0.0",
+    "supported_engines": [
+      "sql"
+    ],
+    "contract_version": "1.0.0",
+    "effective_from": "2026-12-03",
+    "definitions": {
+      "sql": "suites/education.student_course_results/reconciliation/1.0.0.sql.json"
+    }
+  },
     {
       "name": "teaching_progress_bronze_technical",
       "version": "1.0.0",
@@ -86,6 +182,358 @@
       "definitions": {
         "sql": "suites/education.learning_outcomes/reconciliation/1.0.0.sql.json"
       }
+    },
+    {
+      "name": "uni_mock_snapshot_bronze",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/uni_mock_snapshot/bronze/1.0.0.sql.json"}
+    },
+    {
+      "name": "uni_mock_snapshot_silver",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/uni_mock_snapshot/silver/1.0.0.sql.json"}
+    },
+    {
+      "name": "uni_mock_snapshot_gold",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/uni_mock_snapshot/gold/1.0.0.sql.json"}
+    },
+    {
+      "name": "adhocphantuongduong_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.adhocphantuongduong/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "cdr_dtb_plo_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.cdr_dtb_plo_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "cdr_khung_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.cdr_khung/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "cdr_plo_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.cdr_plo/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ckhoahoc_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ckhoahoc/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "cphanloaihocphan_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.cphanloaihocphan/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdhedt_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdhedt/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdkhoi_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdkhoi/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdmh_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdmh/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdng_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdng/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdngss_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdngss_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ctdnhomng_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ctdnhomng/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "cthdthn_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.cthdthn/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "danhsachxemhocphi_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.danhsachxemhocphi_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dgrl_ket_qua_danh_gia_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dgrl_ket_qua_danh_gia_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dgrl_kq_cap_th_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dgrl_kq_cap_th_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dgrl_kq_tong_hop_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dgrl_kq_tong_hop_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dgrl_td_muc_xep_loai_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dgrl_td_muc_xep_loai_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "diemnh_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.diemnh/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "diemnohp_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.diemnohp_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "diemth_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.diemth/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "diem_i_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.diem_i_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dkhungtctn_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dkhungtctn/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dloptn_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dloptn/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "doimamh_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.doimamh/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dtdloaicc_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dtdloaicc/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dtdquydoi_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dtdquydoi/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dtdxeploai_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dtdxeploai/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "dtdxeploairl_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.dtdxeploairl/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "gngayhk_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.gngayhk/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "hchitiethocphi_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.hchitiethocphi_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "hdnk_td_phan_loai_hd_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.hdnk_td_phan_loai_hd/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "kbangkenckh_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.kbangkenckh_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "kdmdetaich_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.kdmdetaich_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "kdmdetaincq_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.kdmdetaincq_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "kdmdetaisvnckhcq_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.kdmdetaisvnckhcq_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "kdmdetai_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.kdmdetai_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ksvthuchiendetaich_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ksvthuchiendetaich_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ksvthuchiendetaincq_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ksvthuchiendetaincq_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "ksvthuchiendetai_tonghop_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.ksvthuchiendetai_tonghop/reconciliation/1.0.0.sql.json"}
+    },
+    {
+      "name": "stdtd_reconciliation",
+      "version": "1.0.0",
+      "supported_engines": ["sql"],
+      "contract_version": "1.0.0",
+      "effective_from": "2026-12-08",
+      "definitions": {"sql": "suites/education.stdtd/reconciliation/1.0.0.sql.json"}
     }
   ]
 }

@@ -2,7 +2,7 @@ services:
 
   ctu-ioc-mock-api:
     build:
-      context: ./ctu_ioc_mock_api
+      context: ./mock-apis/ctu_ioc_mock_api
       dockerfile: Dockerfile
 
     container_name: ctu-ioc-mock-api
@@ -20,5 +20,30 @@ services:
 
     restart: unless-stopped
 
+    networks:
+      - lakehouse-network
+
+  uni-mock-api:
+    profiles: [uni-mock]
+    build: ./mock-apis/uni_mock_api
+    ports:
+      - "127.0.0.1:8091:8000"
+    environment:
+      DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
+      UNI_MOCK_SNAPSHOT_AT: ${UNI_MOCK_SNAPSHOT_AT:-}
+      UNI_MOCK_STDSV_SNAPSHOT_AT: ${UNI_MOCK_STDSV_SNAPSHOT_AT:-}
+      UNI_MOCK_DIEMNOHP_SNAPSHOT_AT: ${UNI_MOCK_DIEMNOHP_SNAPSHOT_AT:-}
+    networks:
+      - lakehouse-network
+
+  postgres-report-demo:
+    profiles: [report-demo]
+    build:
+      context: .
+      dockerfile: mock-apis/report_demo/Dockerfile
+    ports:
+      - "127.0.0.1:8092:8000"
+    environment:
+      DATABASE_URL: ${UNI_MOCK_DATABASE_URL:-}
     networks:
       - lakehouse-network

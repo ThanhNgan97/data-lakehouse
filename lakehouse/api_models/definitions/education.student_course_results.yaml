@@ -1,0 +1,111 @@
+# Bronze load-test model. The source exposes each CSV cell as a string, including empty cells.
+# The source adds a stable snapshot-ID/row-number record_id and the snapshot timestamp as updated_at.
+dataset_id: education.student_course_results
+model_version: "0.1.0"
+schema_version: "0.1.0"
+json_schema_path: student_course_results.schema.json
+bronze_prefix: bronze/api/load_test/education/student_course_results/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MANH, F_DIEM2, F_DIEMTL, F_DIEM4, F_HOC_KY]
+business_key: [record_id]
+silver_table: lakehouse.silver.student_course_results
+quarantine_table: lakehouse.silver.student_course_results_quarantine
+fields:
+  - {name: F_MASV, type: string, nullable: false}
+  - {name: F_MAMH, type: string, nullable: false}
+  - {name: F_MANH, type: string, nullable: false}
+  - {name: F_DIEMBT, type: string, nullable: false}
+  - {name: F_TO, type: string, nullable: false}
+  - {name: F_DIEM1, type: string, nullable: false}
+  - {name: F_DIEM2, type: string, nullable: false}
+  - {name: F_DIEMTL, type: string, nullable: false}
+  - {name: F_LOCKDM, type: string, nullable: false}
+  - {name: F_APPEND, type: string, nullable: false}
+  - {name: F_DIEML3, type: string, nullable: false}
+  - {name: F_MAMHBT, type: string, nullable: false}
+  - {name: F_MANHBT, type: string, nullable: false}
+  - {name: F_DIEM, type: string, nullable: false}
+  - {name: F_MANG, type: string, nullable: false}
+  - {name: F_FLAG, type: string, nullable: false}
+  - {name: F_KTRA1, type: string, nullable: false}
+  - {name: F_KTRA2, type: string, nullable: false}
+  - {name: F_MALP, type: string, nullable: false}
+  - {name: F_LIET, type: string, nullable: false}
+  - {name: F_DIEMTP1, type: string, nullable: false}
+  - {name: F_DIEMTP2, type: string, nullable: false}
+  - {name: F_FLAGNG, type: string, nullable: false}
+  - {name: F_DIEMPL1, type: string, nullable: false}
+  - {name: F_DIEMPL2, type: string, nullable: false}
+  - {name: F_PHACH, type: string, nullable: false}
+  - {name: F_PHACH2, type: string, nullable: false}
+  - {name: F_XETTN, type: string, nullable: false}
+  - {name: F_DIEM4, type: string, nullable: false}
+  - {name: F_DIEMCHU, type: string, nullable: false}
+  - {name: F_TICHLUY, type: string, nullable: false}
+  - {name: F_TICHLUY1, type: string, nullable: false}
+  - {name: F_CTDT, type: string, nullable: false}
+  - {name: F_MHBB, type: string, nullable: false}
+  - {name: F_CTDT2, type: string, nullable: false}
+  - {name: F_MHBB2, type: string, nullable: false}
+  - {name: F_TICHLUY2, type: string, nullable: false}
+  - {name: F_TICHLUYTAM, type: string, nullable: false}
+  - {name: F_TICHLUY1TAM, type: string, nullable: false}
+  - {name: F_TICHLUYCU, type: string, nullable: false}
+  - {name: F_NODE, type: string, nullable: false}
+  - {name: F_KHOANHAPDIEM, type: string, nullable: false}
+  - {name: F_VPQC, type: string, nullable: false}
+  - {name: F_DIEMCDR2, type: string, nullable: false}
+  - {name: F_NAM_HOC, type: string, nullable: false}
+  - {name: F_HOC_KY, type: string, nullable: false}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MASV: F_MASV
+  F_MAMH: F_MAMH
+  F_MANH: F_MANH
+  F_DIEMBT: F_DIEMBT
+  F_TO: F_TO
+  F_DIEM1: F_DIEM1
+  F_DIEM2: F_DIEM2
+  F_DIEMTL: F_DIEMTL
+  F_LOCKDM: F_LOCKDM
+  F_APPEND: F_APPEND
+  F_DIEML3: F_DIEML3
+  F_MAMHBT: F_MAMHBT
+  F_MANHBT: F_MANHBT
+  F_DIEM: F_DIEM
+  F_MANG: F_MANG
+  F_FLAG: F_FLAG
+  F_KTRA1: F_KTRA1
+  F_KTRA2: F_KTRA2
+  F_MALP: F_MALP
+  F_LIET: F_LIET
+  F_DIEMTP1: F_DIEMTP1
+  F_DIEMTP2: F_DIEMTP2
+  F_FLAGNG: F_FLAGNG
+  F_DIEMPL1: F_DIEMPL1
+  F_DIEMPL2: F_DIEMPL2
+  F_PHACH: F_PHACH
+  F_PHACH2: F_PHACH2
+  F_XETTN: F_XETTN
+  F_DIEM4: F_DIEM4
+  F_DIEMCHU: F_DIEMCHU
+  F_TICHLUY: F_TICHLUY
+  F_TICHLUY1: F_TICHLUY1
+  F_CTDT: F_CTDT
+  F_MHBB: F_MHBB
+  F_CTDT2: F_CTDT2
+  F_MHBB2: F_MHBB2
+  F_TICHLUY2: F_TICHLUY2
+  F_TICHLUYTAM: F_TICHLUYTAM
+  F_TICHLUY1TAM: F_TICHLUY1TAM
+  F_TICHLUYCU: F_TICHLUYCU
+  F_NODE: F_NODE
+  F_KHOANHAPDIEM: F_KHOANHAPDIEM
+  F_VPQC: F_VPQC
+  F_DIEMCDR2: F_DIEMCDR2
+  F_NAM_HOC: F_NAM_HOC
+  F_HOC_KY: F_HOC_KY
+  record_id: record_id
+  updated_at: updated_at

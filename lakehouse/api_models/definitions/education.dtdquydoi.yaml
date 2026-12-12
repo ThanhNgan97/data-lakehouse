@@ -1,0 +1,44 @@
+dataset_id: education.dtdquydoi
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: dtdquydoi.schema.json
+bronze_prefix: bronze/api/education/dtdquydoi/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_DIEM10L, F_DIEM10H, F_DIEM4]
+business_key: [record_id]
+silver_table: lakehouse.silver.dtdquydoi
+quarantine_table: lakehouse.silver.dtdquydoi_quarantine
+fields:
+  - {name: F_DIEM10L, type: string, nullable: true}
+  - {name: F_DIEM10H, type: string, nullable: true}
+  - {name: F_DIEM4, type: string, nullable: true}
+  - {name: F_DIEMCHU, type: string, nullable: true}
+  - {name: F_GHICHU, type: string, nullable: true}
+  - {name: F_ID, type: string, nullable: true}
+  - {name: F_USER, type: string, nullable: true}
+  - {name: F_HDDT, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_DIEM10L: F_DIEM10L
+  F_DIEM10H: F_DIEM10H
+  F_DIEM4: F_DIEM4
+  F_DIEMCHU: F_DIEMCHU
+  F_GHICHU: F_GHICHU
+  F_ID: F_ID
+  F_USER: F_USER
+  F_HDDT: F_HDDT
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_dtdquydoi
+gold_table: lakehouse.gold.dtdquydoi
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    dtdquydoi: dtdquydoi_alias
+  expected_models: [fct_dtdquydoi]
+  expected_tests: [dtdquydoi_grain]

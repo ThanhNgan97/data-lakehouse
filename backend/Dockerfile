@@ -5,10 +5,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.runtime.txt .
+COPY backend/requirements.runtime.txt .
 RUN pip install --no-cache-dir -r requirements.runtime.txt
 
-COPY . .
+COPY backend/ .
+COPY lakehouse/api_models/__init__.py lakehouse/api_models/__init__.py
 
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app

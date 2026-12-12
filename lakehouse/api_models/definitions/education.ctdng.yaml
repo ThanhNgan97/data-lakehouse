@@ -1,0 +1,52 @@
+dataset_id: education.ctdng
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: ctdng.schema.json
+bronze_prefix: bronze/api/education/ctdng/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MAKH, F_MANG, F_TENNG]
+business_key: [record_id]
+silver_table: lakehouse.silver.ctdng
+quarantine_table: lakehouse.silver.ctdng_quarantine
+fields:
+  - {name: F_MAKH, type: string, nullable: true}
+  - {name: F_MANG, type: string, nullable: true}
+  - {name: F_TENNG, type: string, nullable: true}
+  - {name: F_TENNGVN, type: string, nullable: true}
+  - {name: F_PTGIAMHP, type: string, nullable: true}
+  - {name: F_MOCGD, type: string, nullable: true}
+  - {name: F_TTNG, type: string, nullable: true}
+  - {name: F_TENNGEG, type: string, nullable: true}
+  - {name: F_DANHHIEU, type: string, nullable: true}
+  - {name: F_MAKNG, type: string, nullable: true}
+  - {name: F_SUPHAM, type: string, nullable: true}
+  - {name: F_MABM, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MAKH: F_MAKH
+  F_MANG: F_MANG
+  F_TENNG: F_TENNG
+  F_TENNGVN: F_TENNGVN
+  F_PTGIAMHP: F_PTGIAMHP
+  F_MOCGD: F_MOCGD
+  F_TTNG: F_TTNG
+  F_TENNGEG: F_TENNGEG
+  F_DANHHIEU: F_DANHHIEU
+  F_MAKNG: F_MAKNG
+  F_SUPHAM: F_SUPHAM
+  F_MABM: F_MABM
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_ctdng
+gold_table: lakehouse.gold.ctdng
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    ctdng: ctdng_alias
+  expected_models: [fct_ctdng]
+  expected_tests: [ctdng_grain]

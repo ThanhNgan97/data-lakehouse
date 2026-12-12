@@ -4,16 +4,20 @@ import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import CatalogHistoryTimeline from './CatalogHistoryTimeline';
 import PipelineDataExplorer from './Pipelinedataexplorer';
 import UserManagement from './UserManagement';
+import ApiConnection from './ApiConnection';
+import AdminApiModels from './AdminApiModels';
 import UploadHistory from './UploadHistory';
 import Icon from '../components/icons';
 import './admin.css';
 
 const sections = [
-  { key: 'dashboard', icon: 'grid', label: 'Báo cáo tổng hợp' },
+  { key: 'dashboard', icon: 'grid', label: 'Báo cáo tổng hợp', group: 'Phân tích dữ liệu' },
   { key: 'pipeline', icon: 'layers', label: 'Dữ liệu Pipeline', Component: PipelineDataExplorer },
+  { key: 'api-sources', icon: 'api', label: 'Nguồn API', Component: ApiConnection, group: 'Tích hợp dữ liệu' },
+  { key: 'api-models', icon: 'file', label: 'Mô hình API', Component: AdminApiModels },
   { key: 'catalog', icon: 'gitBranch', label: 'Lịch sử Branch/Merge', Component: CatalogHistoryTimeline },
   { key: 'history', icon: 'history', label: 'Lịch sử tải lên', Component: UploadHistory },
-  { key: 'users', icon: 'users', label: 'Quản lý người dùng', Component: UserManagement },
+  { key: 'users', icon: 'users', label: 'Quản lý người dùng', Component: UserManagement, group: 'Hệ thống' },
 ];
 
 export default function AdminDashboard() {
@@ -57,12 +61,15 @@ export default function AdminDashboard() {
       </div>
       <nav aria-label="Quản trị hệ thống">
         {sections.map((item) => (
-          <Link key={item.key} to={item.key === 'dashboard' ? '/admin' : '/admin?view=' + item.key}
+          <React.Fragment key={item.key}>
+          {item.group && <p className="admin-nav-group">{item.group}</p>}
+          <Link to={item.key === 'dashboard' ? '/admin' : '/admin?view=' + item.key}
             aria-current={key === item.key ? 'page' : undefined} aria-label={item.label} title={item.label}
             onClick={() => { if (mobile) drawer.current.close(); }}>
             <Icon name={item.icon} className="h-[18px] w-[18px]" />
             <span>{item.label}</span>
           </Link>
+          </React.Fragment>
         ))}
       </nav>
       <div className="admin-account">

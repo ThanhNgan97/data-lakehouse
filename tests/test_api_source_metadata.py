@@ -9,6 +9,8 @@ from fastapi import HTTPException, Response
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from api.routes import api_sources
+
+
 from api.routes.api_sources import (
     ConfigureApiCredentialRequest,
     LoginAuthenticationRequest,
@@ -23,6 +25,40 @@ from api.routes.api_sources import (
 )
 from core.security import decrypt_secret, encrypt_secret
 from db.models import ApiSource
+
+
+def test_unknown_api_can_be_previewed_and_started_without_model(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("API_MODELS_DIR", str(tmp_path))
+    response = Mock(status_code=200)
+    response.json.return_value = {"id": 1, "title": "Post"}
+    monkeypatch.setattr(api_sources.requests, "get", Mock(return_value=response))
+    preview = api_sources.inspect_api_source(
+        api_sources.InspectApiSourceRequest(url="https://partner.example/posts/1"),
+        current_user={"id": 1},
+        db=None,
+    )
+    assert preview["dataset_id"] is None
+    assert preview["data"] == [{"id": 1, "title": "Post"}]
+
+    response = Mock(status_code=201)
+    response.json.return_value = {"state": "queued"}
+    send = Mock(return_value=response)
+    monkeypatch.setattr(api_sources.requests, "post", send)
+    monkeypatch.setattr(api_sources, "_airflow_auth", lambda: ("test", "test"))
+    source = SimpleNamespace(
+        id=17, dataset_id=None, model_version=None, metadata_info={},
+        url="https://partner.example/posts/1", auth_type="none",
+        credential_ciphertext=None, dashboard_slug=None,
+    )
+    run = api_sources._start_api_run(source)
+    conf = send.call_args.kwargs["json"]["conf"]
+    assert run["dag_run_id"].startswith("portal_api__17__")
+    assert conf["source_id"] == 17
+    assert conf["source_kind"] == "api"
+    assert conf["dataset_id"] is None
+    assert conf["model_version"] is None
 
 
 def test_gx_evidence_is_flattened_and_bounded_for_portal():
@@ -155,13 +191,16 @@ class _FakeSession:
         value.id = value.id or 10
 
 
-def test_saving_the_same_url_updates_metadata_and_preserves_stored_credential():
+def test_saving_the_same_url_updates_metadata_and_preserves_stored_credential(monkeypatch):
+    definitions = Path(__file__).resolve().parents[1] / 'lakehouse/api_models/definitions'
+    monkeypatch.setenv('API_MODELS_DIR', str(definitions))
     ciphertext = encrypt_secret("existing-token")
     source = ApiSource(
         id=4,
         user_id=7,
         name="Old name",
-        dataset_id="education.learning_outcomes",
+        dataset_id="education.stdsv",
+        model_version='1.0.0',
         url="https://example.test/api",
         auth_type="bearer",
         credential_ciphertext=ciphertext,
@@ -171,7 +210,8 @@ def test_saving_the_same_url_updates_metadata_and_preserves_stored_credential():
     response = Response(status_code=201)
     request = SaveApiSourceRequest(
         name="New name",
-        dataset_id="education.learning_outcomes",
+        dataset_id="education.stdsv",
+        model_version='1.0.0',
         url="https://example.test/api",
         auth_type="bearer",
         metadata_info={"schema_version": "2.0"},
@@ -246,3 +286,50 @@ def test_login_reauthentication_stores_token_but_never_password(monkeypatch):
     assert "password" not in source.auth_config
     assert "never-store-this" not in str(result)
 
+
+
+def test_admin_registry_reads_real_versions_and_only_owns_sources(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+
+    definitions = Path(__file__).resolve().parents[1] / "lakehouse/api_models/definitions"
+    monkeypatch.setenv("API_MODELS_DIR", str(definitions))
+    app = FastAPI()
+    app.include_router(api_sources.router)
+    role = "user"
+    app.dependency_overrides[api_sources.get_current_user] = lambda: SimpleNamespace(id=1, role=role)
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    with engine.connect() as connection:
+        connection.execute(text(
+            "CREATE TABLE api_sources (id INTEGER PRIMARY KEY, user_id INTEGER, "
+            "name TEXT, dataset_id TEXT, model_version TEXT)"
+        ))
+        connection.execute(text(
+            "INSERT INTO api_sources VALUES "
+            "(11, 1, 'Fixture A', 'education.stdsv', '1.0.0'), "
+            "(12, 1, 'Fixture B', 'education.stdsv', '1.1.0'), "
+            "(13, 2, 'Other user', 'education.stdsv', '1.1.0')"
+        ))
+        Session = sessionmaker(bind=connection)
+
+        def test_db():
+            with Session() as session:
+                yield session
+
+        app.dependency_overrides[api_sources.get_db] = test_db
+        with TestClient(app) as client:
+            assert client.get("/admin/api-models").status_code == 403
+            assert client.get("/admin/api-models/education.stdsv/versions/1.0.0").status_code == 403
+            role = "admin"
+            response = client.get("/admin/api-models")
+            assert response.status_code == 200
+            dataset = next(item for item in response.json() if item["dataset_id"] == "education.stdsv")
+            assert {item["model_version"] for item in dataset["versions"]} == {"1.0.0", "1.1.0"}
+            assert [source["id"] for source in dataset["sources"]] == [11, 12]
+            detail = client.get("/admin/api-models/education.stdsv/versions/1.1.0")
+            assert detail.status_code == 200
+            assert "education.stdsv" in detail.json()["yaml"]
+            assert isinstance(detail.json()["json_schema"], dict)
+            assert client.get("/admin/api-models/education.stdsv/versions/missing").status_code == 404

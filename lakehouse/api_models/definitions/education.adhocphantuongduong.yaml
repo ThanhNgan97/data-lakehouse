@@ -1,0 +1,36 @@
+dataset_id: education.adhocphantuongduong
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: adhocphantuongduong.schema.json
+bronze_prefix: bronze/api/education/adhocphantuongduong/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [MANHOM, TENNHOM, F_MAMH]
+business_key: [record_id]
+silver_table: lakehouse.silver.adhocphantuongduong
+quarantine_table: lakehouse.silver.adhocphantuongduong_quarantine
+fields:
+  - {name: MANHOM, type: string, nullable: true}
+  - {name: TENNHOM, type: string, nullable: true}
+  - {name: F_MAMH, type: string, nullable: true}
+  - {name: NHHK, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  MANHOM: MANHOM
+  TENNHOM: TENNHOM
+  F_MAMH: F_MAMH
+  NHHK: NHHK
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_adhocphantuongduong
+gold_table: lakehouse.gold.adhocphantuongduong
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    adhocphantuongduong: adhocphantuongduong_alias
+  expected_models: [fct_adhocphantuongduong]
+  expected_tests: [adhocphantuongduong_grain]

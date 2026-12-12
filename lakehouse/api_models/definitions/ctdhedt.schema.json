@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTDHEDT mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.ctdhedt"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MAHEDT",
+          "F_TENDT",
+          "F_TENDTVN",
+          "F_SOHKDT",
+          "F_GCPL",
+          "F_SOHKMAX",
+          "F_TTHEDT",
+          "F_TENDTEG",
+          "F_HDDT_HDT",
+          "F_LOAIHINH",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MAHEDT": {"type": ["string", "null"]},
+          "F_TENDT": {"type": ["string", "null"]},
+          "F_TENDTVN": {"type": ["string", "null"]},
+          "F_SOHKDT": {"type": ["string", "null"]},
+          "F_GCPL": {"type": ["string", "null"]},
+          "F_SOHKMAX": {"type": ["string", "null"]},
+          "F_TTHEDT": {"type": ["string", "null"]},
+          "F_TENDTEG": {"type": ["string", "null"]},
+          "F_HDDT_HDT": {"type": ["string", "null"]},
+          "F_LOAIHINH": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

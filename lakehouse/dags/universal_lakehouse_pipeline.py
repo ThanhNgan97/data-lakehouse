@@ -19,7 +19,7 @@ from pathlib import Path
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
-from airflow.operators.python import BranchPythonOperator, PythonOperator
+from airflow.operators.python import BranchPythonOperator, PythonOperator, ShortCircuitOperator
 from airflow.providers.cncf.kubernetes.operators.spark_kubernetes import (
     SparkKubernetesOperator,
 )
@@ -53,6 +53,10 @@ default_args = {
 }
 
 UNIVERSAL_API_ENV = {
+    "API_MODEL_VERSION": "{{ dag_run.conf.get('model_version') or '' if dag_run else '' }}",
+    "SOURCE_PROFILE_ID": "{{ dag_run.conf.get('source_id') or '' if dag_run else '' }}",
+    "SOURCE_CHECKPOINT_ID": "{{ dag_run.conf.get('source_checkpoint_id') or '' if dag_run else '' }}",
+    "SOURCE_OPTIONS": "{{ dag_run.conf.get('source_options', {}) | tojson if dag_run else '{}' }}",
     "SOURCE_API_URL": "{{ dag_run.conf.get('source_api_url', '') if dag_run else '' }}",
     "SOURCE_API_KEY": "{{ dag_run.conf.get('source_api_key', '') if dag_run else '' }}",
 }
@@ -104,6 +108,19 @@ def run_ai_semantic_profiling(**context):
     control_prefix = f"control/runs/{clean_run_id}"
     control_artifacts = []
     conf = dag_run.conf if dag_run and dag_run.conf else {}
+
+    if conf.get("source_kind") == "api" or conf.get("source_api_url"):
+        ti = context["ti"]
+        dataset_id = conf.get("dataset_id")
+        ti.xcom_push(key="source_kind", value="api")
+        ti.xcom_push(key="registered_dataset_id", value=dataset_id)
+        if dataset_id:
+            from api_dataset_registry import get_dataset_config
+
+            model = get_dataset_config(dataset_id, conf.get("model_version"))
+            ti.xcom_push(key="target_silver_table", value=model.silver_table)
+            ti.xcom_push(key="target_gold_table", value=model.gold_table)
+        return
 
     input_path = conf.get("input_path")
     context_id = conf.get("context_id")
@@ -295,6 +312,8 @@ def determine_branch(**context):
         ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") or "file"
     ).lower()
     print(f"🔀 [Branch Router] dataset={dataset_id!r}, source_kind={source_kind!r}")
+    if source_kind == "api" and not dataset_id:
+        return "api_flow.ingest_unregistered"
     if not dataset_id:
         return "onboarding_required"
     return {
@@ -352,7 +371,12 @@ def validate_universal_silver(*, source_kind: str, **context):
         return validate_file_candidate(dataset_id=dataset_id, run_id=run_id)
     if source_kind == "api":
         from gx_api_gate import validate_api_candidate_dataset
-        return validate_api_candidate_dataset(dataset_id=dataset_id, run_id=run_id)
+        from api_dataset_registry import get_dataset_config
+
+        model = get_dataset_config(dataset_id, _model_version(context))
+        return validate_api_candidate_dataset(
+            dataset_id=dataset_id, run_id=run_id, contract_version=model.gx_contract_version,
+        )
     if source_kind == "database":
         from gx_database_gate import validate_database_candidate
         return validate_database_candidate(dataset_id=dataset_id, run_id=run_id)
@@ -379,12 +403,30 @@ def publish_universal_silver(*, source_kind: str, validation_task_id: str, **con
     )
 
 
+def _model_version(context):
+    dag_run = context.get("dag_run")
+    return (dag_run.conf or {}).get("model_version") if dag_run else None
+
+
+def api_stage_enabled(stage_field, **context):
+    from api_dataset_registry import get_dataset_config
+
+    return bool(getattr(get_dataset_config(_universal_dataset_id(context), _model_version(context)), stage_field))
+
+
+def choose_api_silver_runtime(**context):
+    if api_stage_enabled("silver_kubernetes", **context):
+        return "api_flow.prepare_silver_candidate_spark"
+    return "api_flow.prepare_silver_candidate"
+
+
 def validate_universal_gold(*, source_kind: str, **context):
     from gx_dbt_candidate_gate import validate_dbt_gold_candidate
     return validate_dbt_gold_candidate(
         dataset_id=_universal_dataset_id(context),
         run_id=str(context["run_id"]),
         source_kind=source_kind,
+        model_version=_model_version(context),
     )
 
 
@@ -394,6 +436,7 @@ def reconcile_universal_gold(*, source_kind: str, **context):
         dataset_id=_universal_dataset_id(context),
         run_id=str(context["run_id"]),
         source_kind=source_kind,
+        model_version=_model_version(context),
     )
 
 
@@ -408,7 +451,7 @@ def publish_universal_gold(
     gold_result = ti.xcom_pull(task_ids=gold_task_id)
     reconciliation_result = ti.xcom_pull(task_ids=reconciliation_task_id)
     publish(
-        get_dataset_config(dataset_id),
+        get_dataset_config(dataset_id, _model_version(context)),
         str(context["run_id"]),
         gx_gold_result=gold_result,
         gx_reconciliation_result=reconciliation_result,
@@ -504,7 +547,8 @@ def smoke_test_trino(**context):
         else:
             print(f"ℹ️ [Trino] Gold table '{target_gold}' đã được ghi trong Iceberg.")
 
-        if (context_manifest or s3_staging_key) and (not silver_ok or not gold_ok):
+        api_source = ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api"
+        if (context_manifest or s3_staging_key or api_source) and (not silver_ok or not gold_ok):
             raise RuntimeError(
                 "Pipeline output is not queryable through Trino; "
                 "the staging batch will be retained for retry."
@@ -512,7 +556,7 @@ def smoke_test_trino(**context):
 
         print("🎉 [Trino Smoke Test] Hoàn tất! Dữ liệu đã sẵn sàng để truy vấn và trực quan hóa trên Superset.")
     except Exception as exc:
-        if context_manifest:
+        if context_manifest or ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api":
             raise
         print(f"ℹ️ [Trino Smoke Test] Hoàn tất kiểm tra với thông báo: {exc}")
 
@@ -585,6 +629,37 @@ def provision_superset_dashboard_task(**context):
     """Tự động sinh và import dashboard Superset cho dataset vừa được đưa vào tầng Gold."""
     ti = context["ti"]
     decision_file = ti.xcom_pull(task_ids="ai_semantic_profiler", key="decision_file")
+
+    if ti.xcom_pull(task_ids="ai_semantic_profiler", key="source_kind") == "api":
+        from api_models import get_model
+        from ai_dataset_router import RoutingDecision
+        from superset_dynamic_provisioner import provision_dynamic_dashboard
+
+        model = get_model(_universal_dataset_id(context), _model_version(context))
+        definition = model.definition
+        dimensions = definition.get("superset_dimensions")
+        if dimensions:
+            domain, entity = model.dataset_id.split(".", 1)
+            result = provision_dynamic_dashboard(
+                decision=RoutingDecision(
+                    dataset_domain=domain,
+                    dataset_entity=entity,
+                    route_target="registered_api",
+                    registered_dataset_id=model.dataset_id,
+                    target_silver_table=definition["silver_table"],
+                    target_quarantine_table=definition["quarantine_table"],
+                    target_gold_table=definition["gold_table"],
+                    dimension_columns=dimensions,
+                    dashboard_archetype="categorical_distribution",
+                    reasoning=f"Published API dataset {model.dataset_id}",
+                ),
+                output_dir=Path("/opt/airflow/spark/.generated_exports"),
+                superset_url="http://superset:8088",
+                replace_existing=False,
+            )
+            if not result["imported"] or result["dashboard_slug"] != definition["dashboard_slug"]:
+                raise RuntimeError("Configured API dashboard could not be provisioned")
+            return result
 
     if not decision_file:
         print(f"ℹ️ [Superset Task] Không tìm thấy decision file: '{decision_file}'. Bỏ qua auto-provisioning.")
@@ -681,6 +756,30 @@ with DAG(
     # Registered API: the existing API ingestion path now publishes only sealed
     # candidates carrying valid GX approvals.
     with TaskGroup("api_flow", tooltip="Governed API candidate flow") as api_flow:
+        ingest_unregistered = SparkKubernetesOperator(
+            task_id="ingest_unregistered",
+            application_file="spark-api-dataset-airflow.yaml",
+            params={"command": "ingest-unregistered", "dataset_id": ""},
+            namespace="lakehouse-spark",
+            kubernetes_conn_id="kubernetes_default",
+            get_logs=True,
+            log_events_on_failure=True,
+            startup_timeout_seconds=600,
+            delete_on_termination=True,
+            pool="spark_k8s",
+            retries=1,
+        )
+        api_silver_enabled = ShortCircuitOperator(
+            task_id="silver_enabled",
+            python_callable=api_stage_enabled,
+            op_kwargs={"stage_field": "silver_processor"},
+        )
+        api_gold_enabled = ShortCircuitOperator(
+            task_id="gold_enabled",
+            python_callable=api_stage_enabled,
+            op_kwargs={"stage_field": "dbt_selector"},
+            ignore_downstream_trigger_rules=False,
+        )
         api_preflight = BashOperator(
             task_id="api_preflight",
             bash_command=_orchestration_command("api-preflight"),
@@ -703,11 +802,30 @@ with DAG(
         api_prepare_silver = BashOperator(
             task_id="prepare_silver_candidate",
             bash_command=_orchestration_command("prepare-silver-candidate"),
+            env=UNIVERSAL_API_ENV,
+            append_env=True,
+        )
+        api_choose_silver_runtime = BranchPythonOperator(
+            task_id="choose_silver_runtime",
+            python_callable=choose_api_silver_runtime,
+        )
+        api_prepare_silver_spark = SparkKubernetesOperator(
+            task_id="prepare_silver_candidate_spark",
+            application_file="spark-api-dataset-airflow.yaml",
+            params={"command": "prepare-silver-candidate", "dataset_id": ""},
+            namespace="lakehouse-spark",
+            kubernetes_conn_id="kubernetes_default",
+            get_logs=True,
+            log_events_on_failure=True,
+            startup_timeout_seconds=600,
+            delete_on_termination=True,
+            pool="spark_k8s",
         )
         api_gx_silver = PythonOperator(
             task_id="gx_validate_silver",
             python_callable=validate_universal_silver,
             op_kwargs={"source_kind": "api"},
+            trigger_rule=TriggerRule.NONE_FAILED_MIN_ONE_SUCCESS,
         )
         api_publish_silver = PythonOperator(
             task_id="publish_silver_candidate",
@@ -720,9 +838,12 @@ with DAG(
         api_validate_silver = BashOperator(
             task_id="validate_published_silver",
             bash_command=_orchestration_command("validate-silver"),
+            env=UNIVERSAL_API_ENV,
+            append_env=True,
         )
-        api_preflight >> api_ingest >> api_bronze >> api_prepare_silver
-        api_prepare_silver >> api_gx_silver >> api_publish_silver >> api_validate_silver
+        api_preflight >> api_ingest >> api_silver_enabled >> api_bronze >> api_choose_silver_runtime
+        api_choose_silver_runtime >> [api_prepare_silver, api_prepare_silver_spark] >> api_gx_silver
+        api_gx_silver >> api_publish_silver >> api_validate_silver >> api_gold_enabled
 
     with TaskGroup("file_flow", tooltip="Governed file candidate flow") as file_flow:
         file_bronze = PythonOperator(
@@ -783,7 +904,7 @@ with DAG(
     # separate task instances only to preserve branch isolation and source_kind.
     publish_ends = []
     for source_kind, upstream in (
-        ("api", api_validate_silver),
+        ("api", api_gold_enabled),
         ("file", file_publish_silver),
         ("database", database_publish_silver),
     ):
@@ -793,14 +914,20 @@ with DAG(
             prepare_gold = BashOperator(
                 task_id="prepare_candidate",
                 bash_command=_orchestration_command("prepare-gold"),
+                env=UNIVERSAL_API_ENV,
+                append_env=True,
             )
             build_gold = BashOperator(
                 task_id="build_candidate",
                 bash_command=_orchestration_command("process-gold"),
+                env=UNIVERSAL_API_ENV,
+                append_env=True,
             )
             validate_gold = BashOperator(
                 task_id="validate_candidate",
                 bash_command=_orchestration_command("validate-gold"),
+                env=UNIVERSAL_API_ENV,
+                append_env=True,
             )
             gx_gold = PythonOperator(
                 task_id="gx_validate",
@@ -840,7 +967,7 @@ with DAG(
 
     # Wire DAG Dependencies
     ai_semantic_profiler >> branch_router
-    branch_router >> [api_preflight, file_bronze, database_prepare_silver, onboarding]
+    branch_router >> [api_preflight, ingest_unregistered, file_bronze, database_prepare_silver, onboarding]
     publish_ends >> join_and_smoke_test
     join_and_smoke_test >> auto_provision_superset
 

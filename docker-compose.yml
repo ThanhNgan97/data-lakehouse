@@ -372,6 +372,8 @@ services:
       OPENMETADATA_JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN:-}
       OPENMETADATA_SERVICE_NAME: ${OPENMETADATA_SERVICE_NAME:-lakehouse-trino}
       GX_OPENMETADATA_API_STYLE: ${GX_OPENMETADATA_API_STYLE:-current}
+    volumes:
+      - ${API_GX_CONFIG_DIR:-./lakehouse/gx}:/opt/gx/config:ro
     depends_on:
       nessie:
         condition: service_started
@@ -517,6 +519,8 @@ services:
       TRINO_HOST: 'trino'
       TRINO_PORT: '8080'
       TRINO_HTTP_URL: 'http://trino:8080'
+      API_MODELS_DIR: /opt/api-models
+      AIRFLOW_VAR_API_SPARK_IMAGE: ${API_SPARK_IMAGE:-docker.io/tdang2202/cusc-datalakehouse:spark-api-models}
       SPARK_TEMPLATE_SEARCHPATH: ${SPARK_TEMPLATE_SEARCHPATH:-/opt/airflow/k8s/spark/templates}
       GX_SERVICE_URL: 'http://gx-validator:8090'
       GX_CANDIDATE_STATE_ROOT: s3://${S3_BUCKET_NAME:-university-lakehouse}/control/gx-candidates
@@ -544,9 +548,11 @@ services:
       - ./airflow_webserver_config.py:/opt/airflow/webserver_config.py:ro
       - ./lakehouse/dags:/opt/airflow/dags
       - ./lakehouse/spark:/opt/airflow/spark
+      - ./lakehouse/api_models:/opt/airflow/spark/api_models:ro
+      - ${API_MODELS_DIR:-./lakehouse/api_models/definitions}:/opt/api-models:ro
       - ./k8s:/opt/airflow/k8s:ro
       - ./.env:/opt/airflow/.env
-      - ./lakehouse/gx:/opt/airflow/gx-config:ro
+      - ${API_GX_CONFIG_DIR:-./lakehouse/gx}:/opt/airflow/gx-config:ro
       - airflow_logs:/opt/airflow/logs
     command: webserver
     depends_on:
@@ -605,6 +611,8 @@ services:
       TRINO_HOST: 'trino'
       TRINO_PORT: '8080'
       TRINO_HTTP_URL: 'http://trino:8080'
+      API_MODELS_DIR: /opt/api-models
+      AIRFLOW_VAR_API_SPARK_IMAGE: ${API_SPARK_IMAGE:-docker.io/tdang2202/cusc-datalakehouse:spark-api-models}
       SPARK_TEMPLATE_SEARCHPATH: ${SPARK_TEMPLATE_SEARCHPATH:-/opt/airflow/k8s/spark/templates}
       GX_SERVICE_URL: 'http://gx-validator:8090'
       GX_CANDIDATE_STATE_ROOT: s3://${S3_BUCKET_NAME:-university-lakehouse}/control/gx-candidates
@@ -631,9 +639,11 @@ services:
     volumes:
       - ./lakehouse/dags:/opt/airflow/dags
       - ./lakehouse/spark:/opt/airflow/spark
+      - ./lakehouse/api_models:/opt/airflow/spark/api_models:ro
+      - ${API_MODELS_DIR:-./lakehouse/api_models/definitions}:/opt/api-models:ro
       - ./k8s:/opt/airflow/k8s:ro
       - ./.env:/opt/airflow/.env
-      - ./lakehouse/gx:/opt/airflow/gx-config:ro
+      - ${API_GX_CONFIG_DIR:-./lakehouse/gx}:/opt/airflow/gx-config:ro
       - airflow_logs:/opt/airflow/logs
     command: scheduler
     depends_on:
@@ -649,7 +659,8 @@ services:
   # Portal API. Spark remains on K3s; the API talks to the Compose services.
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     image: lakehouse-backend:latest
     container_name: lakehouse-backend
     restart: unless-stopped
@@ -680,6 +691,7 @@ services:
       AIRFLOW_WEBSERVER_URL: http://airflow-webserver:8080
       AIRFLOW_FILE_DAG_ID: universal_lakehouse_pipeline
       AIRFLOW_API_DAG_ID: universal_lakehouse_pipeline
+      API_MODELS_DIR: /opt/api-models
       AIRFLOW_API_USERNAME: ${AIRFLOW_API_USERNAME:-airflow}
       AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
       MOCK_API_PUBLIC_URL: ''
@@ -690,6 +702,8 @@ services:
       GOOGLE_DRIVE_INGESTION_ENABLED: ${GOOGLE_DRIVE_INGESTION_ENABLED:-true}
       GOOGLE_DRIVE_API_KEY: ${GOOGLE_DRIVE_API_KEY:-}
       URL_IMPORT_MAX_ACTIVE_FILES: ${URL_IMPORT_MAX_ACTIVE_FILES:-1}
+    volumes:
+      - ${API_MODELS_DIR:-./lakehouse/api_models/definitions}:/opt/api-models:ro
     depends_on:
       postgres:
         condition: service_started

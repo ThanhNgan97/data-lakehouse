@@ -1,0 +1,40 @@
+dataset_id: education.cdr_plo
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: cdr_plo.schema.json
+bronze_prefix: bronze/api/education/cdr_plo/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [CDR_PLO_ID, CDR_PLO_MA, CDR_PLO_TEN]
+business_key: [record_id]
+silver_table: lakehouse.silver.cdr_plo
+quarantine_table: lakehouse.silver.cdr_plo_quarantine
+fields:
+  - {name: CDR_PLO_ID, type: string, nullable: true}
+  - {name: CDR_PLO_MA, type: string, nullable: true}
+  - {name: CDR_PLO_TEN, type: string, nullable: true}
+  - {name: CDR_PLO_TEN_VN, type: string, nullable: true}
+  - {name: CDR_PLO_TRANG_THAI, type: string, nullable: true}
+  - {name: CDR_PLO_TRONG_SO, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  CDR_PLO_ID: CDR_PLO_ID
+  CDR_PLO_MA: CDR_PLO_MA
+  CDR_PLO_TEN: CDR_PLO_TEN
+  CDR_PLO_TEN_VN: CDR_PLO_TEN_VN
+  CDR_PLO_TRANG_THAI: CDR_PLO_TRANG_THAI
+  CDR_PLO_TRONG_SO: CDR_PLO_TRONG_SO
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_cdr_plo
+gold_table: lakehouse.gold.cdr_plo
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    cdr_plo: cdr_plo_alias
+  expected_models: [fct_cdr_plo]
+  expected_tests: [cdr_plo_grain]

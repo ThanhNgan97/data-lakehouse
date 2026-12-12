@@ -1,0 +1,82 @@
+dataset_id: education.ctdkhoi
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: ctdkhoi.schema.json
+bronze_prefix: bronze/api/education/ctdkhoi/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_STT, F_KHOI, F_TENKHOI]
+business_key: [record_id]
+silver_table: lakehouse.silver.ctdkhoi
+quarantine_table: lakehouse.silver.ctdkhoi_quarantine
+fields:
+  - {name: F_STT, type: string, nullable: true}
+  - {name: F_KHOI, type: string, nullable: true}
+  - {name: F_TENKHOI, type: string, nullable: true}
+  - {name: F_TENKHOIV, type: string, nullable: true}
+  - {name: F_MANG, type: string, nullable: true}
+  - {name: F_MAHEDT, type: string, nullable: true}
+  - {name: F_MAKH, type: string, nullable: true}
+  - {name: F_MAQC, type: string, nullable: true}
+  - {name: F_NIENCHE, type: string, nullable: true}
+  - {name: F_HETH, type: string, nullable: true}
+  - {name: F_TRADMHK, type: string, nullable: true}
+  - {name: F_SDHECHU, type: string, nullable: true}
+  - {name: F_DUTHINH, type: string, nullable: true}
+  - {name: F_MASOBD, type: string, nullable: true}
+  - {name: F_SOHKDTKH, type: string, nullable: true}
+  - {name: F_KHOAHOC, type: string, nullable: true}
+  - {name: F_DTBGDNH, type: string, nullable: true}
+  - {name: F_LA1HKY, type: string, nullable: true}
+  - {name: F_NHHKTHTL, type: string, nullable: true}
+  - {name: F_NODE, type: string, nullable: true}
+  - {name: F_HESOQD, type: string, nullable: true}
+  - {name: F_HDDT, type: string, nullable: true}
+  - {name: F_MANHOMNG, type: string, nullable: true}
+  - {name: F_KHONGHIENTHI, type: string, nullable: true}
+  - {name: F_NGONNGUDAOTAO, type: string, nullable: true}
+  - {name: F_NGONNGUDAOTAOEN, type: string, nullable: true}
+  - {name: F_MAKNG, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_STT: F_STT
+  F_KHOI: F_KHOI
+  F_TENKHOI: F_TENKHOI
+  F_TENKHOIV: F_TENKHOIV
+  F_MANG: F_MANG
+  F_MAHEDT: F_MAHEDT
+  F_MAKH: F_MAKH
+  F_MAQC: F_MAQC
+  F_NIENCHE: F_NIENCHE
+  F_HETH: F_HETH
+  F_TRADMHK: F_TRADMHK
+  F_SDHECHU: F_SDHECHU
+  F_DUTHINH: F_DUTHINH
+  F_MASOBD: F_MASOBD
+  F_SOHKDTKH: F_SOHKDTKH
+  F_KHOAHOC: F_KHOAHOC
+  F_DTBGDNH: F_DTBGDNH
+  F_LA1HKY: F_LA1HKY
+  F_NHHKTHTL: F_NHHKTHTL
+  F_NODE: F_NODE
+  F_HESOQD: F_HESOQD
+  F_HDDT: F_HDDT
+  F_MANHOMNG: F_MANHOMNG
+  F_KHONGHIENTHI: F_KHONGHIENTHI
+  F_NGONNGUDAOTAO: F_NGONNGUDAOTAO
+  F_NGONNGUDAOTAOEN: F_NGONNGUDAOTAOEN
+  F_MAKNG: F_MAKNG
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_ctdkhoi
+gold_table: lakehouse.gold.ctdkhoi
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    ctdkhoi: ctdkhoi_alias
+  expected_models: [fct_ctdkhoi]
+  expected_tests: [ctdkhoi_grain]

@@ -3,8 +3,7 @@ import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, User, Lock, AlertCircle } from "lucide-react";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+const API_BASE_URL = import.meta.env.DEV ? "/api" : import.meta.env.VITE_API_URL || "/api";
 
 const Login = ({ setToken, setRole }) => {
   const savedUser = localStorage.getItem("remembered_username") || "";
@@ -26,7 +25,7 @@ const Login = ({ setToken, setRole }) => {
       formData.append("username", username);
       formData.append("password", password);
 
-      const res = await axios.post(`${API_BASE_URL}/login`, formData);
+      const res = await axios.post(`${API_BASE_URL}/login`, formData, { timeout: 15000 });
       const { access_token, role } = res.data;
 
       // Lưu thông tin phiên đăng nhập
@@ -52,6 +51,8 @@ const Login = ({ setToken, setRole }) => {
       console.error(err);
       if (err.response && err.response.data && err.response.data.detail) {
         setError(err.response.data.detail);
+      } else if (!err.response || err.response.status >= 500) {
+        setError("Không kết nối được dịch vụ đăng nhập. Thử lại sau.");
       } else {
         setError("Tài khoản hoặc mật khẩu không chính xác.");
       }

@@ -11,12 +11,70 @@ Build the Airflow image first because it supplies the pinned Iceberg, Nessie,
 and S3A JARs used by `spark.Dockerfile`:
 
 ```powershell
-docker compose build airflow-webserver
-docker build -f spark.Dockerfile `
-  -t tdang2202/cusc-datalakehouse:spark-3.5.0-v3 `
-  lakehouse/spark
-docker push tdang2202/cusc-datalakehouse:spark-3.5.0-v3
+docker compose build airflow-init
+$apiSparkImage = "your-registry.example/lakehouse-spark:api-models"
+docker build -f spark.Dockerfile -t $apiSparkImage .
+docker push $apiSparkImage
 ```
+
+## Deploy API models
+
+- Set `API_SPARK_IMAGE` to the image just published. Rebuild the backend and
+  frontend and recreate both Airflow services with the updated Compose file.
+  Enable the `universal_lakehouse_pipeline` DAG if it was paused on the server.
+- Set `API_MODELS_DIR` to the directory containing your versioned model YAML
+  and its referenced JSON Schema files. Compose mounts the directory read-only.
+  Populate the Spark driver mount with the same files:
+
+  ```bash
+  kubectl -n lakehouse-spark create configmap lakehouse-api-models \
+    --from-file="$API_MODELS_DIR" --dry-run=client -o yaml | kubectl apply -f -
+  ```
+
+- A deployment without models can use the empty default directory and omit the
+  ConfigMap. Such sources can be saved and synced via Airflow directly to
+  Bronze. To run the education demo, explicitly set `API_MODELS_DIR` to
+  `./lakehouse/spark/contracts/demo`.
+- For a model with Silver or Gold, deploy its Silver processor and register its
+  dataset in the GX registries mounted from `API_GX_CONFIG_DIR`. Set
+  `gx_contract_version` to the GX route version to use for that dataset.
+  For Gold, supply the declared selector, output aliases and models/tests in
+  the dbt project mounted from `API_DBT_PROJECT_DIR` and start the dbt worker
+  with `docker-compose.dbt.yml`. Treat each
+  published model version as immutable and add a version for changes.
+
+### Student course results through Superset
+
+`education.student_course_results@0.2.0` preserves the CSV fields in Silver and
+publishes a Gold fact at snapshot-record grain. It reports recorded grade
+distributions and counts by year, semester, course and section. Each mounted
+model directory must contain both model versions and their JSON Schemas.
+
+1. Build the Spark runtime image from this revision and make its tag available
+   to every Kubernetes node eligible to run the driver or executors. Set
+   `API_SPARK_IMAGE` in the active Compose environment and recreate the Airflow
+   scheduler and webserver so they receive the image name. On a single-node
+   k3s deployment that imports the image into containerd, set Airflow variable
+   `api_spark_image_pull_policy` to `IfNotPresent` and use a fresh image tag.
+2. Reapply `lakehouse-api-models` from the same model directory mounted by
+   Airflow and the backend. Keep the GX and dbt mounts pointed at
+   `lakehouse/gx` and `lakehouse/dbt/api_gold`, or copy the updated files to
+   their configured overrides. Start the GX validator and dbt worker using
+   the active Compose files, with the dbt overlay and the `gx` and `dbt`
+   profiles enabled.
+3. Serve 10,000 rows from the CSV fixture and create a fresh API profile with
+   model `0.2.0`, records path `data` and page-number pagination. A new
+   profile gives this first run its own checkpoint. The Bronze gate should
+   pass before `api_flow.prepare_silver_candidate_spark` starts.
+4. Confirm `api_gold.publish`, `join_and_smoke_test` and
+   `auto_provision_superset` all succeed. The resulting dashboard slug is
+   `auto-student-course-results`. Superset must already have its Trino
+   connection. The publisher preserves a dashboard that already has this slug.
+
+The Kubernetes job reads Bronze Parquet directly with Spark and merges the
+Silver candidate by snapshot record ID. It uses the same durable Ozone candidate
+state as the Airflow GX and publish tasks. Bronze still uses the existing
+single-object writer, so the 625,000-row result applies to Bronze only.
 
 ## Create runtime secrets
 

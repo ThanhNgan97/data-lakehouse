@@ -83,7 +83,8 @@ class ApiSource(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     name = Column(String(255), nullable=False)
-    dataset_id = Column(String(255), nullable=False, index=True)
+    dataset_id = Column(String(255), nullable=True, index=True)
+    model_version = Column(String(255), nullable=True)
     url = Column(Text, nullable=False)
     description = Column(Text, nullable=True)
     auth_type = Column(String(30), nullable=False, default="none")
@@ -100,6 +101,7 @@ class ApiSource(Base):
             "id": self.id,
             "name": self.name,
             "dataset_id": self.dataset_id,
+            "model_version": self.model_version,
             "url": self.url,
             "description": self.description,
             "auth_type": self.auth_type,

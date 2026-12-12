@@ -1,0 +1,80 @@
+{% set dependencies_host = var.value.get("api_spark_dependencies_host", "windows-dependencies.lakehouse-spark.svc") %}
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: api-{{ params.command | replace('_', '-') }}-{{ ts_nodash | lower }}-{{ ti.try_number }}
+  namespace: lakehouse-spark
+spec:
+  type: Python
+  mode: cluster
+  image: {{ var.value.get("api_spark_image", "docker.io/tdang2202/cusc-datalakehouse:spark-api-models") | tojson }}
+  imagePullPolicy: {{ var.value.get("api_spark_image_pull_policy", "Always") | tojson }}
+  mainApplicationFile: local:///opt/lakehouse/spark/api_dataset_orchestration.py
+  arguments:
+    - "{{ params.command }}"
+    - --dataset-id
+    - {{ (dag_run.conf.get('dataset_id') or params.dataset_id or '' if dag_run else params.dataset_id or '') | tojson }}
+    - --run-id
+    - "{{ run_id }}"
+  sparkVersion: "3.5.0"
+  sparkConf:
+    spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions,org.projectnessie.spark.extensions.NessieSparkSessionExtensions
+    spark.sql.catalog.lakehouse: org.apache.iceberg.spark.SparkCatalog
+    spark.sql.catalog.lakehouse.catalog-impl: org.apache.iceberg.nessie.NessieCatalog
+    spark.sql.catalog.lakehouse.uri: {{ ("http://" ~ dependencies_host ~ ":19120/api/v1") | tojson }}
+    spark.sql.catalog.lakehouse.ref: main
+    spark.sql.catalog.lakehouse.warehouse: s3a://university-lakehouse/iceberg-warehouse
+    spark.hadoop.fs.s3a.impl: org.apache.hadoop.fs.s3a.S3AFileSystem
+    spark.hadoop.fs.s3a.endpoint: {{ ("http://" ~ dependencies_host ~ ":9878") | tojson }}
+    spark.hadoop.fs.s3a.path.style.access: "true"
+    spark.hadoop.fs.s3a.connection.ssl.enabled: "false"
+    spark.hadoop.fs.s3a.aws.credentials.provider: com.amazonaws.auth.EnvironmentVariableCredentialsProvider
+    spark.sql.shuffle.partitions: "12"
+    spark.dynamicAllocation.enabled: "true"
+    spark.dynamicAllocation.minExecutors: "2"
+    spark.dynamicAllocation.initialExecutors: "2"
+    spark.dynamicAllocation.maxExecutors: "6"
+    spark.dynamicAllocation.shuffleTracking.enabled: "true"
+  volumes:
+    - name: api-models
+      configMap:
+        name: lakehouse-api-models
+        optional: true
+  driver:
+    volumeMounts:
+      - name: api-models
+        mountPath: /opt/api-models
+        readOnly: true
+    labels:
+      app.kubernetes.io/managed-by: airflow
+    cores: 1
+    memory: 1g
+    serviceAccount: spark-operator-spark
+    env:
+      - {name: API_MODELS_DIR, value: /opt/api-models}
+      - {name: GX_CANDIDATE_STATE_ROOT, value: "s3://university-lakehouse/control/gx-candidates"}
+      - {name: API_MODEL_VERSION, value: {{ (dag_run.conf.get('model_version') or '' if dag_run else '') | tojson }}}
+      - {name: SOURCE_PROFILE_ID, value: {{ ((dag_run.conf.get('source_id') or '') | string if dag_run else '') | tojson }}}
+      - {name: SOURCE_CHECKPOINT_ID, value: {{ ((dag_run.conf.get('source_checkpoint_id') or '') | string if dag_run else '') | tojson }}}
+      - {name: AIRFLOW_RUN_ID, value: {{ run_id | tojson }}}
+      - {name: SOURCE_OPTIONS, value: {{ (dag_run.conf.get('source_options', {}) if dag_run else {}) | tojson | tojson }}}
+      - {name: SPARK_EXTRA_JARS_DIR, value: /opt/spark/jars}
+      - {name: S3_ENDPOINT, value: {{ ("http://" ~ dependencies_host ~ ":9878") | tojson }}}
+      - {name: S3_BUCKET_NAME, value: university-lakehouse}
+      - {name: ICEBERG_WAREHOUSE, value: "s3a://university-lakehouse/iceberg-warehouse"}
+      - {name: NESSIE_API_URL, value: {{ ("http://" ~ dependencies_host ~ ":19120/api/v1") | tojson }}}
+      - {name: SOURCE_API_URL, value: {{ ((dag_run.conf.get('source_api_url') if dag_run else none) or ("http://" ~ dependencies_host ~ ":8090")) | tojson }}}
+      - {name: SOURCE_API_KEY, value: {{ (dag_run.conf.get('source_api_key') or '' if dag_run and params.command == 'ingest-unregistered' else '') | tojson }}}
+      - {name: S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: access-key}}}
+      - {name: S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: secret-key}}}
+      - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: access-key}}}
+      - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: secret-key}}}
+  executor:
+    labels:
+      app.kubernetes.io/managed-by: airflow
+    cores: 1
+    memory: 1g
+    env:
+      - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: access-key}}}
+      - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ozone-s3-credentials, key: secret-key}}}
+  restartPolicy: {type: Never}

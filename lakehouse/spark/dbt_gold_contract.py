@@ -1,33 +1,49 @@
-"""Pure, shared dbt-only Gold identity and output contract."""
+"""Shared dbt Gold identity and validation policy for configured models."""
+
 import hashlib
+import re
+
+from api_models import get_model
 
 SQL_VALIDATION_CONTRACT = "dbt_sql_ozone_v1_learning13_teaching15"
-DATASETS = {
-    "education.learning_outcomes": ("agg_learning_outcomes_by_period", "learning_outcomes_metrics"),
-    "education.teaching_progress": ("fct_teaching_progress", "teaching_progress_metrics"),
-}
 
 
-def identity(dataset, run_id):
-    if dataset not in DATASETS or not isinstance(run_id, str) or not run_id or len(run_id) > 1000:
-        raise ValueError("Unsupported dataset or invalid run ID")
+def contract(dataset, version=None):
+    model = get_model(dataset, version)
+    definition = model.definition
+    dbt = definition.get("dbt")
+    gold_table = definition.get("gold_table", "")
+    selector = definition.get("dbt_selector", "")
+    if not dbt or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", selector):
+        raise ValueError("Model has no valid dbt Gold contract")
+    if not re.fullmatch(r"lakehouse\.gold\.[a-zA-Z_][a-zA-Z_0-9]*", gold_table):
+        raise ValueError("Invalid dbt Gold table")
+    if gold_table.split(".")[-1] not in dbt["outputs"] or any(
+        not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", value)
+        for pair in dbt["outputs"].items() for value in pair
+    ):
+        raise ValueError("Invalid dbt output table or alias variable")
+    if not dbt.get("expected_models") or not dbt.get("expected_tests"):
+        raise ValueError("dbt Gold contract requires expected model and test results")
+    return definition
+
+
+def identity(dataset, run_id, version=None):
+    definition = contract(dataset, version)
+    if not isinstance(run_id, str) or not run_id or len(run_id) > 1000:
+        raise ValueError("Invalid run ID")
     digest = hashlib.sha256(f"{dataset}\n{run_id}".encode()).hexdigest()[:24]
-    return digest, "dbt_gold_" + digest, DATASETS[dataset][1] + "_" + digest
+    table = definition["gold_table"].split(".")[-1]
+    return digest, "dbt_gold_" + digest, table + "_" + digest
 
 
-def outputs(dataset, run_id):
-    job, _, alias = identity(dataset, run_id)
-    result = {DATASETS[dataset][1]: alias}
-    if dataset == "education.learning_outcomes":
-        result["learning_outcomes_by_period"] = "learning_outcomes_by_period_" + job
-    return result
+def outputs(dataset, run_id, version=None):
+    job, _, _ = identity(dataset, run_id, version)
+    return {name: name + "_" + job for name in contract(dataset, version)["dbt"]["outputs"]}
 
 
 def require_config(config):
-    if config.dataset not in DATASETS:
-        raise ValueError("Dataset has no dbt Gold contract")
-    selector, table = DATASETS[config.dataset]
-    if config.dbt_selector != selector or config.gold_table != "lakehouse.gold." + table:
-        raise ValueError("Dataset dbt routing does not match Gold contract")
-    if config.silver_table != "lakehouse.silver." + config.dataset.split(".")[-1]:
-        raise ValueError("Dataset Silver source does not match Gold contract")
+    definition = contract(config.dataset, config.model_version)
+    for key in ("dbt_selector", "silver_table", "gold_table"):
+        if getattr(config, key) != definition[key]:
+            raise ValueError(f"Dataset dbt routing does not match configured {key}")

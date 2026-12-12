@@ -2193,6 +2193,17 @@ def _build_layout_categorical_distribution(
     )
     charts.append((bar_sub, bar_sub_uuid))
 
+    if "total_records" not in valid_cols:
+        row_count_charts = [kpi_cnt, kpi_cat1, kpi_cat2, pie_1, bar_2, pie_3, bar_sub]
+        if not primary_eval_metric:
+            row_count_charts.append(kpi_rate)
+        for chart in row_count_charts:
+            params = chart["params"]
+            if "metrics" in params:
+                params["metrics"] = ["count"]
+            else:
+                params["metric"] = "count"
+
     # HÀNG 4: DETAIL TABLE (Width 12 - Ở cuối cùng)
     all_cols = [c for c in valid_cols if not c.startswith("_")]
     table_chart, table_uuid = build_chart_table(
@@ -2541,6 +2552,7 @@ def import_into_superset_api(
     base_url: Optional[str] = None,
     username: str = "admin",
     password: str = "admin",
+    replace_existing: bool = True,
 ) -> bool:
     """Import trực tiếp qua Superset REST API (/api/v1/dashboard/import/).
     Tự động dọn dẹp dashboard cũ cùng slug để loại bỏ triệt để lát cắt thừa trước khi nạp mới.
@@ -2588,6 +2600,10 @@ def import_into_superset_api(
                 headers=headers,
                 timeout=10,
             )
+            if not replace_existing:
+                get_resp.raise_for_status()
+                if get_resp.json().get("result"):
+                    return True
             if get_resp.status_code == 200:
                 res = get_resp.json().get("result", [])
                 for d in res:
@@ -2609,7 +2625,7 @@ def import_into_superset_api(
                         requests.delete(f"{target_url}/api/v1/dashboard/{d_id}", headers=headers, timeout=10)
 
             # 2. Xóa dataset cũ để Superset cập nhật lại toàn bộ verbose_name tiếng Việt có dấu
-            if table_name:
+            if table_name and replace_existing:
                 get_ds = requests.get(
                     f"{target_url}/api/v1/dataset/?q=(filters:!((col:table_name,opr:eq,value:'{table_name}')))",
                     headers=headers,
@@ -2649,6 +2665,8 @@ def import_into_superset_api(
                         if ch_id:
                             requests.delete(f"{target_url}/api/v1/chart/{ch_id}", headers=headers, timeout=10)
         except Exception as ce:
+            if not replace_existing:
+                raise
             print(f"ℹ️ [Superset Provisioner] Bỏ qua bước kiểm tra dọn dẹp: {ce}")
 
         with open(zip_path, "rb") as zf:
@@ -2714,6 +2732,7 @@ def provision_dynamic_dashboard(
     auto_import: bool = True,
     superset_url: Optional[str] = None,
     container_name: str = "demo-superset",
+    replace_existing: bool = True,
 ) -> Dict[str, Any]:
     """Hàm API tổng hợp thực hiện toàn bộ quy trình: Slot-filling -> ZIP -> Import."""
     if output_dir is None:
@@ -2739,10 +2758,11 @@ def provision_dynamic_dashboard(
             base_url=superset_url,
             username=username,
             password=password,
+            replace_existing=replace_existing,
         )
 
         # 2. Nếu REST API chưa được thì fallback sang Docker CLI
-        if not import_success:
+        if not import_success and replace_existing:
             print("ℹ️ [Superset Provisioner] Thử phương thức dự phòng Docker CLI...")
             import_success = import_into_superset_container_cli(
                 zip_path=zip_path,

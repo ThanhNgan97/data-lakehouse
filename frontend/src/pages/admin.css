@@ -120,3 +120,6 @@
 .admin-notice { margin-bottom: 14px; border: 1px solid #b8decd; border-radius: 8px; padding: 10px 14px; color: #145943; background: #edf9f3; }
 .admin-role { display: inline-block; background: var(--admin-selected); color: var(--admin-navy); border-radius: 6px; padding: 3px 8px; font-weight: 600; }
 .admin-cell:focus-visible { white-space: normal; overflow-wrap: anywhere; }
+.admin-nav-group { margin: 12px 12px 6px; font-size: 12px; font-weight: 700; color: var(--admin-muted); }
+.admin-rail[data-collapsed="true"] .admin-nav-group { height: 1px; overflow: hidden; margin: 8px 4px; color: transparent; background: var(--admin-line); }
+.admin-model-config { max-height: 55vh; overflow: auto; padding: 16px; background: var(--admin-subtle); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

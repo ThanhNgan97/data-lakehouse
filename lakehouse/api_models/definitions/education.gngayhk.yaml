@@ -1,0 +1,44 @@
+dataset_id: education.gngayhk
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: gngayhk.schema.json
+bronze_prefix: bronze/api/education/gngayhk/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_NAMHOC, F_NGAYDAU, TUANDAU1]
+business_key: [record_id]
+silver_table: lakehouse.silver.gngayhk
+quarantine_table: lakehouse.silver.gngayhk_quarantine
+fields:
+  - {name: F_NAMHOC, type: string, nullable: true}
+  - {name: F_NGAYDAU, type: string, nullable: true}
+  - {name: TUANDAU1, type: string, nullable: true}
+  - {name: TUANDAU2, type: string, nullable: true}
+  - {name: TUANDAU3, type: string, nullable: true}
+  - {name: SOTUANHK1, type: string, nullable: true}
+  - {name: SOTUANHK2, type: string, nullable: true}
+  - {name: SOTUANHK3, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_NAMHOC: F_NAMHOC
+  F_NGAYDAU: F_NGAYDAU
+  TUANDAU1: TUANDAU1
+  TUANDAU2: TUANDAU2
+  TUANDAU3: TUANDAU3
+  SOTUANHK1: SOTUANHK1
+  SOTUANHK2: SOTUANHK2
+  SOTUANHK3: SOTUANHK3
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_gngayhk
+gold_table: lakehouse.gold.gngayhk
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    gngayhk: gngayhk_alias
+  expected_models: [fct_gngayhk]
+  expected_tests: [gngayhk_grain]

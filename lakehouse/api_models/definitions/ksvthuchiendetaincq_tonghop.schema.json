@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KSVTHUCHIENDETAINCQ_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.ksvthuchiendetaincq_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["F_MASV", "F_MADETAI", "F_IDDMCV", "F_NAMHOC", "F_HOCKY", "record_id", "updated_at"],
+        "properties": {
+          "F_MASV": {"type": ["string", "null"]},
+          "F_MADETAI": {"type": ["string", "null"]},
+          "F_IDDMCV": {"type": ["string", "null"]},
+          "F_NAMHOC": {"type": ["string", "null"]},
+          "F_HOCKY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

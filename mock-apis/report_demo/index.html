@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo PostgreSQL</title>
+<style>
+  body { background: #f5f7fa; color: #172438; font: 16px/1.55 system-ui; margin: 0; }
+  main { margin: 8vh auto; max-width: 40rem; padding: 2rem; background: white; border: 1px solid #d9e0ea; border-radius: 1rem; }
+  form { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; }
+  label { display: grid; gap: .3rem; flex: 1 0 9rem; }
+  input, select, button { padding: .65rem; font: inherit; border: 1px solid #a9b8cc; border-radius: .4rem; }
+  button { background: #184da0; color: white; cursor: pointer; }
+  button:disabled { opacity: .55; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; }
+  dd { font-variant-numeric: tabular-nums; margin: 0; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Kết quả học phần theo năm học và học kỳ</h1>
+  <p>PostgreSQL tổng hợp dữ liệu khi xuất báo cáo.</p>
+  <label>Loại báo cáo
+    <select id="report">
+      <option value="course-results">Kết quả học phần theo năm học và học kỳ</option>
+      <option value="student-composition">Cơ cấu sinh viên theo ngành và khóa</option>
+    </select>
+  </label>
+  <form>
+    <button type="submit">Xuất Excel</button>
+  </form>
+  <p id="status" role="status"></p>
+  <dl hidden>
+    <dt>Truy vấn</dt><dd id="query"></dd>
+    <dt>Tạo Excel</dt><dd id="excel"></dd>
+    <dt>Tổng phía server</dt><dd id="total"></dd>
+    <dt>Từ lúc bấm đến khi nhận file</dt><dd id="download"></dd>
+  </dl>
+</main>
+<script>
+  const form = document.querySelector('form');
+  const status = document.querySelector('#status');
+  const timings = document.querySelector('dl');
+  const heading = document.querySelector('h1');
+  const selector = document.querySelector('#report');
+  const button = form.querySelector('button');
+  const reports = {
+    'course-results': {
+      filename: 'ket-qua-hoc-phan.xlsx',
+      fields: [['nam_hoc', 'Năm học'], ['hoc_ky', 'Học kỳ'], ['ma_hoc_phan', 'Mã học phần']],
+    },
+    'student-composition': {
+      filename: 'co-cau-sinh-vien.xlsx',
+      fields: [['ma_nganh', 'Mã ngành'], ['ma_khoa', 'Mã khóa']],
+    },
+  };
+  function showFilters() {
+    heading.textContent = selector.selectedOptions[0].textContent;
+    timings.hidden = true;
+    status.textContent = '';
+    form.querySelectorAll('label').forEach(label => label.remove());
+    for (const [name, caption] of reports[selector.value].fields) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.name = name;
+      input.maxLength = 100;
+      label.append(caption, input);
+      form.insertBefore(label, button);
+    }
+  }
+  selector.addEventListener('change', showFilters);
+  showFilters();
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    selector.disabled = true;
+    timings.hidden = true;
+    status.textContent = 'Đang xuất báo cáo…';
+    const started = performance.now();
+    try {
+      const response = await fetch('/reports/' + selector.value + '.xlsx?' + new URLSearchParams(new FormData(form)));
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Không thể xuất báo cáo.');
+      }
+      const blob = await response.blob();
+      const download = performance.now() - started;
+      const server = Object.fromEntries(
+        [...(response.headers.get('Server-Timing') || '').matchAll(/(query|excel|total);dur=([\d.]+)/g)]
+          .map(([, name, ms]) => [name, Number(ms)])
+      );
+      for (const [name, ms] of Object.entries({ ...server, download })) {
+        document.getElementById(name).textContent = ms.toFixed(2) + ' ms';
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = reports[selector.value].filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      timings.hidden = false;
+      status.textContent = 'Đã nhận file Excel.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      selector.disabled = false;
+    }
+  });
+</script>

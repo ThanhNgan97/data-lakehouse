@@ -1,0 +1,9 @@
+**
+!lakehouse/
+!lakehouse/spark/
+!lakehouse/spark/**
+!lakehouse/api_models/
+!lakehouse/api_models/**
+**/__pycache__/
+**/.pytest_cache/
+lakehouse/api_models/definitions/**

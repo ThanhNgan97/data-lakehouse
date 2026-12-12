@@ -10,10 +10,11 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from api.dependencies import get_current_user
+from api.dependencies import get_current_active_admin, get_current_user
 from core.security import decrypt_secret, encrypt_secret
 from db.database import get_db
 from db.models import ApiSource
+from lakehouse.api_models import extract_records, get_model, load_models
 from core.config import (
     AIRFLOW_API_DAG_ID,
     AIRFLOW_API_PASSWORD,
@@ -48,6 +49,7 @@ class InspectApiSourceRequest(BaseModel):
     source_id: int | None = None
     bearer_token: str | None = None
     limit: int = 3
+    records_path: str = ""
 
 
 class TriggerApiPipelineRequest(BaseModel):
@@ -57,7 +59,11 @@ class TriggerApiPipelineRequest(BaseModel):
 
 class SaveApiSourceRequest(BaseModel):
     name: str
-    dataset_id: str
+    dataset_id: str | None = None
+    model_version: str | None = None
+    records_path: str = ""
+    field_mapping: dict[str, str] | None = None
+    pagination_mode: Literal["none", "cursor", "page", "offset"] | None = None
     url: str
     description: str | None = None
     auth_type: str = "none"
@@ -133,7 +139,13 @@ def _bounded_gx_evidence(task_id: str, layer: str, value: dict[str, Any]):
 def _gx_evidence_for_run(airflow_base: str, tasks: list[dict[str, Any]]):
     task_states = {item.get("task_id"): item.get("state") for item in tasks}
     evidence = []
-    for task_id, layer in GX_API_TASKS:
+    task_names = (
+        (("api_flow.gx_validate_silver", "Silver"), ("api_gold.gx_validate", "Gold"),
+         ("api_gold.gx_reconcile", "Reconciliation"))
+        if any(task_id and task_id.startswith("api_flow.") for task_id in task_states)
+        else GX_API_TASKS
+    )
+    for task_id, layer in task_names:
         response = requests.get(
             f"{airflow_base}/taskInstances/{task_id}/xcomEntries/return_value",
             auth=_airflow_auth(),
@@ -161,7 +173,11 @@ def _gx_evidence_for_run(airflow_base: str, tasks: list[dict[str, Any]]):
 
 
 def _silver_publication_evidence(airflow_base: str, tasks: list[dict[str, Any]]):
-    task_id = "publish_silver_candidate"
+    task_id = (
+        "api_flow.publish_silver_candidate"
+        if any(item.get("task_id") == "api_flow.publish_silver_candidate" for item in tasks)
+        else "publish_silver_candidate"
+    )
     response = requests.get(
         f"{airflow_base}/taskInstances/{task_id}/xcomEntries/return_value",
         auth=_airflow_auth(),
@@ -236,6 +252,9 @@ def _persisted_metadata(request: SaveApiSourceRequest) -> dict[str, Any]:
         "source_system": metadata.get("source_system"),
         "data_as_of": metadata.get("data_as_of"),
         "pagination": metadata.get("pagination") or {},
+        **({"records_path": request.records_path} if request.records_path else {}),
+        **({"field_mapping": request.field_mapping} if request.field_mapping else {}),
+        **({"pagination_mode": request.pagination_mode} if request.pagination_mode else {}),
     }
 
 
@@ -320,6 +339,88 @@ def list_api_sources(
     ]
 
 
+@router.get("/api-sources/models")
+def list_api_models(current_user=Depends(get_current_user)):
+    return [
+        {"dataset_id": dataset, "model_version": version}
+        for dataset, version in load_models()
+    ]
+
+
+
+def _admin_registry():
+    try:
+        return load_models()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Không thể đọc registry mô hình API.") from exc
+
+
+def _admin_model_metadata(model):
+    config = model.definition
+    return {
+        "model_version": model.model_version,
+        "schema_version": config["schema_version"],
+        "layer": (
+            "gold" if config.get("gold_table") and config.get("dbt_selector")
+            else "silver" if config.get("silver_processor")
+            else "bronze"
+        ),
+    }
+
+
+def _admin_model_sources(db, user, dataset_id=None):
+    columns = (ApiSource.id, ApiSource.name, ApiSource.dataset_id, ApiSource.model_version)
+    query = db.query(*columns).filter(
+        ApiSource.user_id == _user_id(user), ApiSource.dataset_id.is_not(None),
+    )
+    if dataset_id is not None:
+        query = query.filter(ApiSource.dataset_id == dataset_id)
+    return [
+        {"id": source.id, "name": source.name, "dataset_id": source.dataset_id,
+         "model_version": source.model_version}
+        for source in query.order_by(ApiSource.name, ApiSource.id).all()
+    ]
+
+
+@router.get("/admin/api-models")
+def list_admin_api_models(
+    current_user=Depends(get_current_active_admin), db: Session = Depends(get_db),
+):
+    datasets = {}
+    for (dataset_id, _), model in _admin_registry().items():
+        dataset = datasets.setdefault(dataset_id, {
+            "dataset_id": dataset_id, "versions": [], "sources": [],
+        })
+        dataset["versions"].append(_admin_model_metadata(model))
+    for source in _admin_model_sources(db, current_user):
+        if source["dataset_id"] in datasets:
+            datasets[source["dataset_id"]]["sources"].append(source)
+    return list(datasets.values())
+
+
+@router.get("/admin/api-models/{dataset_id}/versions/{version}")
+def get_admin_api_model(
+    dataset_id: str, version: str,
+    current_user=Depends(get_current_active_admin), db: Session = Depends(get_db),
+):
+    model = _admin_registry().get((dataset_id, version))
+    if model is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiên bản mô hình API.")
+    try:
+        schema = json.loads(
+            (model.path.parent / model.definition["json_schema_path"]).read_text(encoding="utf-8")
+        )
+        yaml_text = model.path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Không thể đọc cấu hình mô hình API.") from exc
+    return {
+        "dataset_id": dataset_id,
+        **_admin_model_metadata(model),
+        "sources": _admin_model_sources(db, current_user, dataset_id),
+        "yaml": yaml_text,
+        "json_schema": schema,
+    }
+
 @router.post("/api-sources", status_code=status.HTTP_201_CREATED)
 def save_api_source(
     request: SaveApiSourceRequest,
@@ -327,12 +428,21 @@ def save_api_source(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    scenario = DEMO_SCENARIOS.get(request.dataset_id)
-    if not scenario:
-        raise HTTPException(status_code=422, detail="Dataset chưa được api_dataset_pipeline hỗ trợ.")
+    model = None
+    if request.model_version and not request.dataset_id:
+        raise HTTPException(status_code=422, detail="Cần chọn dataset cho phiên bản model.")
+    if request.dataset_id:
+        try:
+            model = get_model(request.dataset_id, request.model_version)
+            targets = list((request.field_mapping or {}).values())
+            canonical_fields = model.definition["source_to_canonical"].values()
+            if len(set(targets)) != len(targets) or any(target not in canonical_fields for target in targets):
+                raise ValueError("Ánh xạ phải trỏ tới các trường chuẩn khác nhau của model.")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     parsed = urlparse(request.url.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         raise HTTPException(status_code=422, detail="URL API không hợp lệ.")
     if not request.name.strip():
         raise HTTPException(status_code=422, detail="Tên nguồn dữ liệu không được để trống.")
@@ -352,13 +462,17 @@ def save_api_source(
         db.add(source)
 
     source.name = request.name.strip()
+    keep_checkpoint = source.dataset_id == request.dataset_id and (source.metadata_info or {}).get("legacy_checkpoint")
     source.dataset_id = request.dataset_id
+    source.model_version = model.model_version if model else None
     source.description = (request.description or "").strip() or None
     source.auth_type = request.auth_type
     if request.auth_config is not None or is_new:
         source.auth_config = _safe_auth_config(request.auth_config)
     source.metadata_info = _persisted_metadata(request)
-    source.dashboard_slug = scenario["dashboard_slug"]
+    if keep_checkpoint:
+        source.metadata_info["legacy_checkpoint"] = True
+    source.dashboard_slug = model.definition.get("dashboard_slug") if model else None
     source.status = "READY"
 
     bearer_token = (request.bearer_token or "").strip()
@@ -489,7 +603,7 @@ def inspect_api_source(
     try:
         response = requests.get(
             request.url,
-            params={"limit": max(1, min(request.limit, 20))},
+            params={"limit": max(1, min(request.limit, 20))} if _is_configured_mock_url(request.url) else None,
             headers=headers,
             timeout=20,
         )
@@ -512,23 +626,15 @@ def inspect_api_source(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="API nguồn không trả về JSON hợp lệ.") from exc
 
-    dataset_id = payload.get("dataset") if isinstance(payload, dict) else None
-    scenario = DEMO_SCENARIOS.get(dataset_id)
-    if not scenario:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Dataset '{dataset_id or 'không xác định'}' chưa được api_dataset_pipeline hỗ trợ.",
-        )
-
-    records = payload.get("data", [])
-    if not isinstance(records, list):
-        raise HTTPException(status_code=422, detail="Trường data trong phản hồi API phải là một danh sách.")
+    try:
+        records = extract_records(payload, request.records_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    payload = payload if isinstance(payload, dict) else {}
+    dataset_id = payload.get("dataset")
 
     return {
         "dataset_id": dataset_id,
-        "name": scenario["name"],
-        "description": scenario["description"],
-        "dashboard_slug": scenario["dashboard_slug"],
         "schema_version": payload.get("schema_version"),
         "source_system": payload.get("source_system"),
         "data_as_of": payload.get("data_as_of"),
@@ -618,14 +724,34 @@ def trigger_api_dataset_pipeline(
     if not source:
         raise HTTPException(status_code=404, detail="Nguồn API chưa được lưu hoặc không thuộc người dùng hiện tại.")
 
-    bearer_token = (request.bearer_token or "").strip() or _stored_bearer_token(source)
+    return _start_api_run(source, request.bearer_token)
+
+
+def _start_api_run(source: ApiSource, token: str | None = None):
+    dataset_id = source.dataset_id
+    version = getattr(source, "model_version", None)
+    if dataset_id:
+        try:
+            version = get_model(dataset_id, version).model_version
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    source_options = source.metadata_info or {}
+    options = {
+        key: source_options[key]
+        for key in ("records_path", "field_mapping", "pagination_mode")
+        if source_options.get(key)
+    }
+    if dataset_id and not source_options.get("legacy_checkpoint"):
+        options.setdefault("pagination_mode", "none")
+
+    bearer_token = (token or "").strip() or _stored_bearer_token(source)
     if source.auth_type in {"bearer", "login"} and not bearer_token:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Profile nguồn API cần được xác thực lại.",
         )
 
-    dag_run_id = f"portal_api__{dataset_id.rsplit('.', 1)[-1]}__{uuid.uuid4().hex[:12]}"
+    dag_run_id = f"portal_api__{source.id}__{uuid.uuid4().hex[:12]}"
     airflow_url = (
         f"{AIRFLOW_WEBSERVER_URL}/api/v1/dags/"
         f"{AIRFLOW_API_DAG_ID}/dagRuns"
@@ -637,8 +763,13 @@ def trigger_api_dataset_pipeline(
                 "dag_run_id": dag_run_id,
                 "conf": {
                     "dataset_id": dataset_id,
+                    "model_version": version,
+                    "source_id": source.id,
+                    "source_kind": "api",
+                    "source_checkpoint_id": None if source_options.get("legacy_checkpoint") else source.id,
+                    "source_options": options,
                     "source_api_url": _airflow_source_url(source.url),
-                    "source_api_key": bearer_token,
+                    "source_api_key": bearer_token or "",
                 },
             },
             auth=_airflow_auth(),
@@ -661,8 +792,9 @@ def trigger_api_dataset_pipeline(
         "dag_id": AIRFLOW_API_DAG_ID,
         "dag_run_id": payload.get("dag_run_id", dag_run_id),
         "dataset_id": dataset_id,
+        "model_version": version,
         "state": payload.get("state", "queued"),
-        "dashboard_slug": DEMO_SCENARIOS.get(dataset_id, {}).get("dashboard_slug"),
+        "dashboard_slug": source.dashboard_slug,
     }
 
 
@@ -679,12 +811,7 @@ def sync_api_source_profile(
     )
     if not source:
         raise HTTPException(status_code=404, detail="Không tìm thấy profile nguồn API.")
-    return trigger_api_dataset_pipeline(
-        dataset_id=source.dataset_id,
-        request=TriggerApiPipelineRequest(source_url=source.url),
-        current_user=current_user,
-        db=db,
-    )
+    return _start_api_run(source)
 
 
 @router.get("/api-sources/runs/{dag_run_id}")
@@ -728,15 +855,17 @@ def get_api_dataset_pipeline_status(
             ]
 
         run = run_response.json()
+        conf = run.get("conf") or {}
+        unregistered = conf.get("source_id") and not conf.get("dataset_id")
         try:
-            gx_validations = _gx_evidence_for_run(airflow_base, tasks)
+            gx_validations = [] if unregistered else _gx_evidence_for_run(airflow_base, tasks)
         except requests.RequestException:
             gx_validations = [
                 {"task_id": task_id, "layer": layer, "status": "RESULT_UNAVAILABLE"}
                 for task_id, layer in GX_API_TASKS
             ]
         try:
-            silver_publication = _silver_publication_evidence(airflow_base, tasks)
+            silver_publication = None if unregistered else _silver_publication_evidence(airflow_base, tasks)
         except requests.RequestException:
             silver_publication = {
                 "task_id": "publish_silver_candidate",

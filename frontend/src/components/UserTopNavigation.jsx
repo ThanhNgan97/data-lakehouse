@@ -6,6 +6,7 @@ const items = [
   ["/user", "Trang chủ"],
   ["/user/file", "Tải file"],
   ["/user/api", "API"],
+  ["/user/reports", "Báo cáo"],
   ["/user/database", "Database"],
   ["/user/iot", "IoT"],
 ];

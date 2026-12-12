@@ -59,8 +59,8 @@ were not reset.
 
 [UI seed manifest](../.runtime/dbt-integration/ui-seed-round2/report.json)
 contains complete record IDs and timestamps. Source files changed for this
-exercise were ctu_ioc_mock_api/app/data/learning_outcomes.json and
-ctu_ioc_mock_api/app/data/teaching_progress.json. Demo records remain available;
+exercise were mock-apis/ctu_ioc_mock_api/app/data/learning_outcomes.json and
+mock-apis/ctu_ioc_mock_api/app/data/teaching_progress.json. Demo records remain available;
 no automatic deletion was performed after publication.
 
 ## UI/dashboard evidence boundary

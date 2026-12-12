@@ -1,0 +1,72 @@
+dataset_id: education.diemnh
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: diemnh.schema.json
+bronze_prefix: bronze/api/education/diemnh/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MASV, F_NAMTHU, F_NAMHOC]
+business_key: [record_id]
+silver_table: lakehouse.silver.diemnh
+quarantine_table: lakehouse.silver.diemnh_quarantine
+fields:
+  - {name: F_MASV, type: string, nullable: true}
+  - {name: F_NAMTHU, type: string, nullable: true}
+  - {name: F_NAMHOC, type: string, nullable: true}
+  - {name: F_DTB1, type: string, nullable: true}
+  - {name: F_DTB, type: string, nullable: true}
+  - {name: F_TCDK, type: string, nullable: true}
+  - {name: F_TCDT, type: string, nullable: true}
+  - {name: F_TCKD, type: string, nullable: true}
+  - {name: F_DMLT, type: string, nullable: true}
+  - {name: F_SOTCLP, type: string, nullable: true}
+  - {name: F_NHHKMAX, type: string, nullable: true}
+  - {name: F_NHHKMIN, type: string, nullable: true}
+  - {name: F_SOLGHK, type: string, nullable: true}
+  - {name: F_SOLGHKLP, type: string, nullable: true}
+  - {name: F_TCDT1, type: string, nullable: true}
+  - {name: F_DTB1S, type: string, nullable: true}
+  - {name: F_DTBS, type: string, nullable: true}
+  - {name: F_TCKD1, type: string, nullable: true}
+  - {name: F_MNKD, type: string, nullable: true}
+  - {name: F_MNKD1, type: string, nullable: true}
+  - {name: F_GIAIDOAN, type: string, nullable: true}
+  - {name: F_DTBRL, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MASV: F_MASV
+  F_NAMTHU: F_NAMTHU
+  F_NAMHOC: F_NAMHOC
+  F_DTB1: F_DTB1
+  F_DTB: F_DTB
+  F_TCDK: F_TCDK
+  F_TCDT: F_TCDT
+  F_TCKD: F_TCKD
+  F_DMLT: F_DMLT
+  F_SOTCLP: F_SOTCLP
+  F_NHHKMAX: F_NHHKMAX
+  F_NHHKMIN: F_NHHKMIN
+  F_SOLGHK: F_SOLGHK
+  F_SOLGHKLP: F_SOLGHKLP
+  F_TCDT1: F_TCDT1
+  F_DTB1S: F_DTB1S
+  F_DTBS: F_DTBS
+  F_TCKD1: F_TCKD1
+  F_MNKD: F_MNKD
+  F_MNKD1: F_MNKD1
+  F_GIAIDOAN: F_GIAIDOAN
+  F_DTBRL: F_DTBRL
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_diemnh
+gold_table: lakehouse.gold.diemnh
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    diemnh: diemnh_alias
+  expected_models: [fct_diemnh]
+  expected_tests: [diemnh_grain]

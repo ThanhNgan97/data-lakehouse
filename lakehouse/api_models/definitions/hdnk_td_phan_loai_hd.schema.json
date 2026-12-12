@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HDNK_TD_PHAN_LOAI_HD mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.hdnk_td_phan_loai_hd"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "HDNK_TD_PHAN_LOAI_HD_ID",
+          "HDNK_TD_PHAN_LOAI_HD_MA",
+          "HDNK_TD_PHAN_LOAI_HD_TEN",
+          "HDNK_TD_PHAN_LOAI_HD_TEN_VN",
+          "HDNK_TD_PHAN_LOAI_TC_PHE_DUYET",
+          "HDNK_TD_PHAN_LOAI_TG_DK_MIN",
+          "HDNK_TD_PHAN_LOAI_DISABLE_XOA",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "HDNK_TD_PHAN_LOAI_HD_ID": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_HD_MA": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_HD_TEN": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_HD_TEN_VN": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_TC_PHE_DUYET": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_TG_DK_MIN": {"type": ["string", "null"]},
+          "HDNK_TD_PHAN_LOAI_DISABLE_XOA": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

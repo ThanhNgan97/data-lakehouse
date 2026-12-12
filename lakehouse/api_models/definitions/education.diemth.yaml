@@ -1,0 +1,132 @@
+dataset_id: education.diemth
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: diemth.schema.json
+bronze_prefix: bronze/api/education/diemth/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MASV, F_NHHK, F_DTB1]
+business_key: [record_id]
+silver_table: lakehouse.silver.diemth
+quarantine_table: lakehouse.silver.diemth_quarantine
+fields:
+  - {name: F_MASV, type: string, nullable: true}
+  - {name: F_NHHK, type: string, nullable: true}
+  - {name: F_DTB1, type: string, nullable: true}
+  - {name: F_DTB, type: string, nullable: true}
+  - {name: F_DTB1S, type: string, nullable: true}
+  - {name: F_DTBS, type: string, nullable: true}
+  - {name: F_DTB1TL, type: string, nullable: true}
+  - {name: F_DTBTL, type: string, nullable: true}
+  - {name: F_DTB1TLS, type: string, nullable: true}
+  - {name: F_DTBTLS, type: string, nullable: true}
+  - {name: F_DTBHB, type: string, nullable: true}
+  - {name: F_DTBHBS, type: string, nullable: true}
+  - {name: F_TCDK, type: string, nullable: true}
+  - {name: F_TCDKTL, type: string, nullable: true}
+  - {name: F_TCDT, type: string, nullable: true}
+  - {name: F_TCKD, type: string, nullable: true}
+  - {name: F_TCDTTL, type: string, nullable: true}
+  - {name: F_TCKDTL, type: string, nullable: true}
+  - {name: F_DMLT, type: string, nullable: true}
+  - {name: F_DMLTTL, type: string, nullable: true}
+  - {name: F_GIAIDOAN, type: string, nullable: true}
+  - {name: F_TCDT1, type: string, nullable: true}
+  - {name: F_TCCHIA, type: string, nullable: true}
+  - {name: F_KTDHTS, type: string, nullable: true}
+  - {name: F_XEPHANG, type: string, nullable: true}
+  - {name: F_SLXH, type: string, nullable: true}
+  - {name: F_TCKD1, type: string, nullable: true}
+  - {name: F_MNKD, type: string, nullable: true}
+  - {name: F_MNKD1, type: string, nullable: true}
+  - {name: F_NAMTHU, type: string, nullable: true}
+  - {name: F_HOCKYTHU, type: string, nullable: true}
+  - {name: F_MNKDTL, type: string, nullable: true}
+  - {name: F_DTBRLTL, type: string, nullable: true}
+  - {name: F_TDTB, type: string, nullable: true}
+  - {name: F_TCCHIADTB, type: string, nullable: true}
+  - {name: F_TDTBHB, type: string, nullable: true}
+  - {name: F_TCCHIADTBHB, type: string, nullable: true}
+  - {name: F_TDTBTL, type: string, nullable: true}
+  - {name: F_TCCHIADTBTL, type: string, nullable: true}
+  - {name: F_TDTBTLGD1, type: string, nullable: true}
+  - {name: F_TCCHIADTBTLGD1, type: string, nullable: true}
+  - {name: F_TDTBTLGD2, type: string, nullable: true}
+  - {name: F_TCCHIADTBTLGD2, type: string, nullable: true}
+  - {name: F_TCDTTLGD2, type: string, nullable: true}
+  - {name: F_TCDTTLGD1, type: string, nullable: true}
+  - {name: F_DTBRLCONG, type: string, nullable: true}
+  - {name: F_DTBRLTL_BK, type: string, nullable: true}
+  - {name: F_DTBRLTL_BK1, type: string, nullable: true}
+  - {name: F_DTBTLS_BK1, type: string, nullable: true}
+  - {name: F_SOTCROT, type: string, nullable: true}
+  - {name: F_SOTCMIEN, type: string, nullable: true}
+  - {name: F_DTBCDR, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MASV: F_MASV
+  F_NHHK: F_NHHK
+  F_DTB1: F_DTB1
+  F_DTB: F_DTB
+  F_DTB1S: F_DTB1S
+  F_DTBS: F_DTBS
+  F_DTB1TL: F_DTB1TL
+  F_DTBTL: F_DTBTL
+  F_DTB1TLS: F_DTB1TLS
+  F_DTBTLS: F_DTBTLS
+  F_DTBHB: F_DTBHB
+  F_DTBHBS: F_DTBHBS
+  F_TCDK: F_TCDK
+  F_TCDKTL: F_TCDKTL
+  F_TCDT: F_TCDT
+  F_TCKD: F_TCKD
+  F_TCDTTL: F_TCDTTL
+  F_TCKDTL: F_TCKDTL
+  F_DMLT: F_DMLT
+  F_DMLTTL: F_DMLTTL
+  F_GIAIDOAN: F_GIAIDOAN
+  F_TCDT1: F_TCDT1
+  F_TCCHIA: F_TCCHIA
+  F_KTDHTS: F_KTDHTS
+  F_XEPHANG: F_XEPHANG
+  F_SLXH: F_SLXH
+  F_TCKD1: F_TCKD1
+  F_MNKD: F_MNKD
+  F_MNKD1: F_MNKD1
+  F_NAMTHU: F_NAMTHU
+  F_HOCKYTHU: F_HOCKYTHU
+  F_MNKDTL: F_MNKDTL
+  F_DTBRLTL: F_DTBRLTL
+  F_TDTB: F_TDTB
+  F_TCCHIADTB: F_TCCHIADTB
+  F_TDTBHB: F_TDTBHB
+  F_TCCHIADTBHB: F_TCCHIADTBHB
+  F_TDTBTL: F_TDTBTL
+  F_TCCHIADTBTL: F_TCCHIADTBTL
+  F_TDTBTLGD1: F_TDTBTLGD1
+  F_TCCHIADTBTLGD1: F_TCCHIADTBTLGD1
+  F_TDTBTLGD2: F_TDTBTLGD2
+  F_TCCHIADTBTLGD2: F_TCCHIADTBTLGD2
+  F_TCDTTLGD2: F_TCDTTLGD2
+  F_TCDTTLGD1: F_TCDTTLGD1
+  F_DTBRLCONG: F_DTBRLCONG
+  F_DTBRLTL_BK: F_DTBRLTL_BK
+  F_DTBRLTL_BK1: F_DTBRLTL_BK1
+  F_DTBTLS_BK1: F_DTBTLS_BK1
+  F_SOTCROT: F_SOTCROT
+  F_SOTCMIEN: F_SOTCMIEN
+  F_DTBCDR: F_DTBCDR
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_diemth
+gold_table: lakehouse.gold.diemth
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    diemth: diemth_alias
+  expected_models: [fct_diemth]
+  expected_tests: [diemth_grain]

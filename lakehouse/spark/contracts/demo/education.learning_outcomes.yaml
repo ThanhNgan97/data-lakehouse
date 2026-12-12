@@ -1,0 +1,116 @@
+schema_version: '2.0'
+json_schema_path: learning_outcomes.schema.json
+bronze_prefix: bronze/api/ctu_ioc/education/learning_outcomes/
+record_id_field: record_id
+source_updated_at_field: updated_at
+watermark_strategy: timestamp
+source_delete_field: is_deleted
+sample_validation_fields:
+- program_code
+- academic_year
+- semester
+- student_count
+- gpa_point_sum
+- is_deleted
+source_to_canonical:
+  record_id: ma_ban_ghi
+  program_code: ma_chuong_trinh
+  program_name: ten_chuong_trinh
+  academic_year: nam_hoc
+  semester: hoc_ky
+  student_count: so_sinh_vien
+  passed_course_count: so_luot_hoc_phan_dat
+  attempted_course_count: tong_luot_hoc_phan
+  gpa_point_sum: tong_diem_gpa
+  gpa_student_count: so_sinh_vien_tinh_gpa
+  warning_student_count: so_sinh_vien_canh_bao
+  dropout_risk_student_count: so_sinh_vien_nguy_co_nghi_hoc
+  on_track_student_count: so_sinh_vien_dung_tien_do
+  progress_evaluated_student_count: so_sinh_vien_danh_gia_tien_do
+  updated_at: thoi_gian_cap_nhat_nguon
+  is_deleted: da_xoa
+business_key:
+- ma_chuong_trinh
+- nam_hoc
+- hoc_ky
+silver_table: lakehouse.silver.learning_outcomes
+quarantine_table: lakehouse.silver.learning_outcomes_quarantine
+source_api_path: /api/v1/education/learning-outcomes
+silver_processor: spark_learning_outcomes_to_silver:process_learning_outcomes_batch
+dbt_selector: agg_learning_outcomes_by_period
+gold_table: lakehouse.gold.learning_outcomes_metrics
+dataset_id: education.learning_outcomes
+model_version: '2.0'
+fields:
+- name: record_id
+  type: string
+  nullable: false
+- name: program_code
+  type: string
+  nullable: false
+- name: program_name
+  type: string
+  nullable: false
+- name: academic_year
+  type: string
+  nullable: false
+- name: semester
+  type: integer
+  nullable: false
+- name: student_count
+  type: long
+  nullable: false
+- name: passed_course_count
+  type: long
+  nullable: false
+- name: attempted_course_count
+  type: long
+  nullable: false
+- name: gpa_point_sum
+  type: double
+  nullable: false
+- name: gpa_student_count
+  type: long
+  nullable: false
+- name: warning_student_count
+  type: long
+  nullable: false
+- name: dropout_risk_student_count
+  type: long
+  nullable: false
+- name: on_track_student_count
+  type: long
+  nullable: false
+- name: progress_evaluated_student_count
+  type: long
+  nullable: false
+- name: updated_at
+  type: timestamp
+  nullable: false
+- name: is_deleted
+  type: boolean
+  nullable: false
+dashboard_slug: ctu-ioc-learning-outcomes
+dbt:
+  outputs:
+    learning_outcomes_metrics: learning_gold_alias
+    learning_outcomes_by_period: learning_period_alias
+  expected_models:
+  - agg_learning_outcomes_by_period
+  - fct_learning_outcomes
+  expected_tests:
+  - learning_outcomes_grain
+  - learning_outcomes_lineage_part_0
+  - learning_outcomes_lineage_part_1
+  - learning_outcomes_lineage_part_2
+  - learning_outcomes_lineage_part_3
+  - learning_outcomes_periods
+  - learning_outcomes_reconciliation
+  - learning_outcomes_row_checks
+  - learning_outcomes_schema
+  - learning_period_grain
+  - learning_period_reconciliation
+  - learning_period_row_checks
+  - learning_period_schema
+  generic_tests: []
+gx_contract_version: 1.0.0

@@ -16,11 +16,11 @@ from gx_validation_request import GXTableValidationRequest
 
 
 def _validate_candidate(
-    *, dataset_id: str, run_id: str, data_layer: str, source_kind: str
+    *, dataset_id: str, run_id: str, data_layer: str, source_kind: str, model_version: str | None = None
 ) -> dict[str, Any]:
     if data_layer not in {"gold", "reconciliation"}:
         raise ValueError("dbt candidate GX supports Gold or reconciliation only")
-    config = get_dataset_config(dataset_id)
+    config = get_dataset_config(dataset_id, model_version) if model_version else get_dataset_config(dataset_id)
     state = load_gold_state(config, run_id)
     if state.get("phase") != "validated" or not state.get("validated_hash"):
         raise RuntimeError("dbt Gold candidate has not completed sealed validation")
@@ -29,6 +29,7 @@ def _validate_candidate(
         data_layer=data_layer,
         source_kind=source_kind,
         execution_engine="sql",
+        contract_version=config.gx_contract_version,
     )
     binding = dbt_gold_candidate_binding(dataset_id, run_id, route.data_asset_ref)
     if state.get("ref") != binding.candidate_branch:
@@ -86,19 +87,20 @@ def _validate_candidate(
 
 
 def validate_dbt_gold_candidate(
-    *, dataset_id: str, run_id: str, source_kind: str = "api"
+    *, dataset_id: str, run_id: str, source_kind: str = "api", model_version: str | None = None
 ) -> dict[str, Any]:
     return _validate_candidate(
-        dataset_id=dataset_id, run_id=run_id, data_layer="gold", source_kind=source_kind
+        dataset_id=dataset_id, run_id=run_id, data_layer="gold", source_kind=source_kind, model_version=model_version
     )
 
 
 def reconcile_dbt_gold_candidate(
-    *, dataset_id: str, run_id: str, source_kind: str = "api"
+    *, dataset_id: str, run_id: str, source_kind: str = "api", model_version: str | None = None
 ) -> dict[str, Any]:
     return _validate_candidate(
         dataset_id=dataset_id,
         run_id=run_id,
         data_layer="reconciliation",
         source_kind=source_kind,
+        model_version=model_version,
     )

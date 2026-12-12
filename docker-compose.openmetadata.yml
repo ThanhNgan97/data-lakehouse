@@ -1,0 +1,14 @@
+services:
+  postgresql:
+    ports: !reset []
+  elasticsearch:
+    ports: !reset []
+  ingestion:
+    ports: !reset []
+  openmetadata-server:
+    ports: !override
+      - "127.0.0.1:8585:8585"
+
+networks:
+  app_net:
+    ipam: !reset null

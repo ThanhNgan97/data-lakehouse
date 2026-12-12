@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTDNHOMNG mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.ctdnhomng"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["F_MANHOMNG", "F_TENNHOMNGVN", "F_TENNHOMNGEN", "F_MAKH", "F_TENNHOMNG", "F_MANG_BO", "record_id", "updated_at"],
+        "properties": {
+          "F_MANHOMNG": {"type": ["string", "null"]},
+          "F_TENNHOMNGVN": {"type": ["string", "null"]},
+          "F_TENNHOMNGEN": {"type": ["string", "null"]},
+          "F_MAKH": {"type": ["string", "null"]},
+          "F_TENNHOMNG": {"type": ["string", "null"]},
+          "F_MANG_BO": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

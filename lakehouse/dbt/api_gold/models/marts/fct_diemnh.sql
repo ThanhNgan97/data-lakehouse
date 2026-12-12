@@ -1,0 +1,31 @@
+{{ config(alias=var('diemnh_alias', 'diemnh')) }}
+
+select
+    "f_masv",
+    "f_namthu",
+    "f_namhoc",
+    "f_dtb1",
+    "f_dtb",
+    "f_tcdk",
+    "f_tcdt",
+    "f_tckd",
+    "f_dmlt",
+    "f_sotclp",
+    "f_nhhkmax",
+    "f_nhhkmin",
+    "f_solghk",
+    "f_solghklp",
+    "f_tcdt1",
+    "f_dtb1s",
+    "f_dtbs",
+    "f_tckd1",
+    "f_mnkd",
+    "f_mnkd1",
+    "f_giaidoan",
+    "f_dtbrl",
+    record_id as source_record_id,
+    updated_at as source_updated_at,
+    _batch_id as source_batch_id,
+    _record_checksum as source_record_checksum,
+    cast(current_timestamp as timestamp(6) with time zone) as _gold_updated_at
+from {{ source('silver', 'diemnh') }}

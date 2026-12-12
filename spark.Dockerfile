@@ -5,8 +5,8 @@ FROM apache/spark:3.5.0
 
 USER root
 
-COPY spark-runtime-requirements.txt /tmp/spark-runtime-requirements.txt
-COPY wheelhouse/ /tmp/wheelhouse/
+COPY lakehouse/spark/spark-runtime-requirements.txt /tmp/spark-runtime-requirements.txt
+COPY lakehouse/spark/wheelhouse/ /tmp/wheelhouse/
 
 RUN python3 -m pip install --no-cache-dir --no-index \
       --find-links=/tmp/wheelhouse \
@@ -14,7 +14,9 @@ RUN python3 -m pip install --no-cache-dir --no-index \
     && rm -rf /tmp/wheelhouse /tmp/spark-runtime-requirements.txt
 
 COPY --from=spark-jars /opt/spark/extra-jars/*.jar /opt/spark/jars/
-COPY --chown=185:185 . /opt/lakehouse/spark/
+RUN python3 -m pip install --no-cache-dir PyYAML==6.0.2
+COPY --chown=185:185 lakehouse/spark/ /opt/lakehouse/spark/
+COPY --chown=185:185 lakehouse/api_models/ /opt/lakehouse/spark/api_models/
 
 ENV PYTHONPATH=/opt/lakehouse/spark
 

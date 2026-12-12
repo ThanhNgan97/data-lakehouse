@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DIEMNH mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.diemnh"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MASV",
+          "F_NAMTHU",
+          "F_NAMHOC",
+          "F_DTB1",
+          "F_DTB",
+          "F_TCDK",
+          "F_TCDT",
+          "F_TCKD",
+          "F_DMLT",
+          "F_SOTCLP",
+          "F_NHHKMAX",
+          "F_NHHKMIN",
+          "F_SOLGHK",
+          "F_SOLGHKLP",
+          "F_TCDT1",
+          "F_DTB1S",
+          "F_DTBS",
+          "F_TCKD1",
+          "F_MNKD",
+          "F_MNKD1",
+          "F_GIAIDOAN",
+          "F_DTBRL",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MASV": {"type": ["string", "null"]},
+          "F_NAMTHU": {"type": ["string", "null"]},
+          "F_NAMHOC": {"type": ["string", "null"]},
+          "F_DTB1": {"type": ["string", "null"]},
+          "F_DTB": {"type": ["string", "null"]},
+          "F_TCDK": {"type": ["string", "null"]},
+          "F_TCDT": {"type": ["string", "null"]},
+          "F_TCKD": {"type": ["string", "null"]},
+          "F_DMLT": {"type": ["string", "null"]},
+          "F_SOTCLP": {"type": ["string", "null"]},
+          "F_NHHKMAX": {"type": ["string", "null"]},
+          "F_NHHKMIN": {"type": ["string", "null"]},
+          "F_SOLGHK": {"type": ["string", "null"]},
+          "F_SOLGHKLP": {"type": ["string", "null"]},
+          "F_TCDT1": {"type": ["string", "null"]},
+          "F_DTB1S": {"type": ["string", "null"]},
+          "F_DTBS": {"type": ["string", "null"]},
+          "F_TCKD1": {"type": ["string", "null"]},
+          "F_MNKD": {"type": ["string", "null"]},
+          "F_MNKD1": {"type": ["string", "null"]},
+          "F_GIAIDOAN": {"type": ["string", "null"]},
+          "F_DTBRL": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

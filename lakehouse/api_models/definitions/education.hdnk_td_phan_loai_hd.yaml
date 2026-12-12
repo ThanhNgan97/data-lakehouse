@@ -1,0 +1,42 @@
+dataset_id: education.hdnk_td_phan_loai_hd
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: hdnk_td_phan_loai_hd.schema.json
+bronze_prefix: bronze/api/education/hdnk_td_phan_loai_hd/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [HDNK_TD_PHAN_LOAI_HD_ID, HDNK_TD_PHAN_LOAI_HD_MA, HDNK_TD_PHAN_LOAI_HD_TEN]
+business_key: [record_id]
+silver_table: lakehouse.silver.hdnk_td_phan_loai_hd
+quarantine_table: lakehouse.silver.hdnk_td_phan_loai_hd_quarantine
+fields:
+  - {name: HDNK_TD_PHAN_LOAI_HD_ID, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_HD_MA, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_HD_TEN, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_HD_TEN_VN, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_TC_PHE_DUYET, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_TG_DK_MIN, type: string, nullable: true}
+  - {name: HDNK_TD_PHAN_LOAI_DISABLE_XOA, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  HDNK_TD_PHAN_LOAI_HD_ID: HDNK_TD_PHAN_LOAI_HD_ID
+  HDNK_TD_PHAN_LOAI_HD_MA: HDNK_TD_PHAN_LOAI_HD_MA
+  HDNK_TD_PHAN_LOAI_HD_TEN: HDNK_TD_PHAN_LOAI_HD_TEN
+  HDNK_TD_PHAN_LOAI_HD_TEN_VN: HDNK_TD_PHAN_LOAI_HD_TEN_VN
+  HDNK_TD_PHAN_LOAI_TC_PHE_DUYET: HDNK_TD_PHAN_LOAI_TC_PHE_DUYET
+  HDNK_TD_PHAN_LOAI_TG_DK_MIN: HDNK_TD_PHAN_LOAI_TG_DK_MIN
+  HDNK_TD_PHAN_LOAI_DISABLE_XOA: HDNK_TD_PHAN_LOAI_DISABLE_XOA
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_hdnk_td_phan_loai_hd
+gold_table: lakehouse.gold.hdnk_td_phan_loai_hd
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    hdnk_td_phan_loai_hd: hdnk_td_phan_loai_hd_alias
+  expected_models: [fct_hdnk_td_phan_loai_hd]
+  expected_tests: [hdnk_td_phan_loai_hd_grain]

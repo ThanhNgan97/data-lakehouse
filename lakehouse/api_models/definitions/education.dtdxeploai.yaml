@@ -1,0 +1,48 @@
+dataset_id: education.dtdxeploai
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: dtdxeploai.schema.json
+bronze_prefix: bronze/api/education/dtdxeploai/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_TENTAT, F_DIENGIAI, F_XEPLOAI]
+business_key: [record_id]
+silver_table: lakehouse.silver.dtdxeploai
+quarantine_table: lakehouse.silver.dtdxeploai_quarantine
+fields:
+  - {name: F_TENTAT, type: string, nullable: true}
+  - {name: F_DIENGIAI, type: string, nullable: true}
+  - {name: F_XEPLOAI, type: string, nullable: true}
+  - {name: F_DIEMMIN, type: string, nullable: true}
+  - {name: F_DIEMMAX, type: string, nullable: true}
+  - {name: F_SOTIENHB, type: string, nullable: true}
+  - {name: F_DIEMRLMIN, type: string, nullable: true}
+  - {name: F_DIEMRLMAX, type: string, nullable: true}
+  - {name: F_DIENGIAI_EN, type: string, nullable: true}
+  - {name: F_DIENGIAI_TCVN, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_TENTAT: F_TENTAT
+  F_DIENGIAI: F_DIENGIAI
+  F_XEPLOAI: F_XEPLOAI
+  F_DIEMMIN: F_DIEMMIN
+  F_DIEMMAX: F_DIEMMAX
+  F_SOTIENHB: F_SOTIENHB
+  F_DIEMRLMIN: F_DIEMRLMIN
+  F_DIEMRLMAX: F_DIEMRLMAX
+  F_DIENGIAI_EN: F_DIENGIAI_EN
+  F_DIENGIAI_TCVN: F_DIENGIAI_TCVN
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_dtdxeploai
+gold_table: lakehouse.gold.dtdxeploai
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    dtdxeploai: dtdxeploai_alias
+  expected_models: [fct_dtdxeploai]
+  expected_tests: [dtdxeploai_grain]

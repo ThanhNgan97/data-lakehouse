@@ -1,0 +1,40 @@
+dataset_id: education.ctdnhomng
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: ctdnhomng.schema.json
+bronze_prefix: bronze/api/education/ctdnhomng/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_MANHOMNG, F_TENNHOMNGVN, F_TENNHOMNGEN]
+business_key: [record_id]
+silver_table: lakehouse.silver.ctdnhomng
+quarantine_table: lakehouse.silver.ctdnhomng_quarantine
+fields:
+  - {name: F_MANHOMNG, type: string, nullable: true}
+  - {name: F_TENNHOMNGVN, type: string, nullable: true}
+  - {name: F_TENNHOMNGEN, type: string, nullable: true}
+  - {name: F_MAKH, type: string, nullable: true}
+  - {name: F_TENNHOMNG, type: string, nullable: true}
+  - {name: F_MANG_BO, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_MANHOMNG: F_MANHOMNG
+  F_TENNHOMNGVN: F_TENNHOMNGVN
+  F_TENNHOMNGEN: F_TENNHOMNGEN
+  F_MAKH: F_MAKH
+  F_TENNHOMNG: F_TENNHOMNG
+  F_MANG_BO: F_MANG_BO
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_ctdnhomng
+gold_table: lakehouse.gold.ctdnhomng
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    ctdnhomng: ctdnhomng_alias
+  expected_models: [fct_ctdnhomng]
+  expected_tests: [ctdnhomng_grain]

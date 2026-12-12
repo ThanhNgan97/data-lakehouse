@@ -1,3 +1,4 @@
+import yaml
 import ast
 import csv
 import hashlib
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SOURCE_DATA = (
     ROOT
+    / "mock-apis"
     / "ctu_ioc_mock_api"
     / "app"
     / "data"
@@ -22,6 +24,7 @@ SOURCE_DATA = (
 
 MOCK_MAIN = (
     ROOT
+    / "mock-apis"
     / "ctu_ioc_mock_api"
     / "app"
     / "main.py"
@@ -35,11 +38,9 @@ SCHEMA = (
     / "learning_outcomes.schema.json"
 )
 
-REGISTRY = (
-    ROOT
-    / "lakehouse"
-    / "spark"
-    / "api_dataset_registry.py"
+MODEL_FILE = (
+    Path(__file__).resolve().parents[1] / "lakehouse" / "spark" / "contracts" / "demo"
+    / "education.learning_outcomes.yaml"
 )
 
 INGESTION = (
@@ -243,14 +244,8 @@ def test_source_native_field_set_is_exact_for_baseline():
 
 
 def test_registry_mapping_is_complete_and_one_to_one():
-    source_fields = _literal_assignment(
-        REGISTRY,
-        "LEARNING_OUTCOMES_FIELDS",
-    )
-    mapping = _literal_assignment(
-        REGISTRY,
-        "LEARNING_OUTCOMES_SOURCE_TO_CANONICAL",
-    )
+    source_fields = tuple(field["name"] for field in yaml.safe_load(MODEL_FILE.read_text(encoding="utf-8"))["fields"])
+    mapping = yaml.safe_load(MODEL_FILE.read_text(encoding="utf-8"))["source_to_canonical"]
 
     assert source_fields == EXPECTED_SOURCE_FIELDS
     assert mapping == EXPECTED_SOURCE_TO_CANONICAL
@@ -303,10 +298,7 @@ def test_extra_source_field_is_allowed_by_v2_contract():
 
 
 def test_extra_source_field_is_not_part_of_canonical_mapping():
-    mapping = _literal_assignment(
-        REGISTRY,
-        "LEARNING_OUTCOMES_SOURCE_TO_CANONICAL",
-    )
+    mapping = yaml.safe_load(MODEL_FILE.read_text(encoding="utf-8"))["source_to_canonical"]
 
     assert "future_source_note" not in mapping
     assert set(mapping) == set(EXPECTED_SOURCE_FIELDS)

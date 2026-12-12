@@ -68,7 +68,7 @@ def test_preflight_allows_zero_incremental_records():
                 RUN_ID,
             )
 
-    assert result is None
+    assert result.fetched_count == 0
 
     fetch.assert_called_once()
 

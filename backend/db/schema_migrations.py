@@ -38,6 +38,14 @@ ADDITIVE_MIGRATIONS = (
     # Legacy source_files tables made this column mandatory.
     "ALTER TABLE source_files ALTER COLUMN checksum_sha256 DROP NOT NULL",
     "ALTER TABLE api_sources ADD COLUMN IF NOT EXISTS metadata_info JSONB",
+    "ALTER TABLE api_sources ADD COLUMN IF NOT EXISTS model_version VARCHAR(255)",
+    "ALTER TABLE api_sources ALTER COLUMN dataset_id DROP NOT NULL",
+    "UPDATE api_sources SET metadata_info = COALESCE(metadata_info, '{}'::jsonb) "
+    "|| '{\"legacy_checkpoint\": true}'::jsonb "
+    "WHERE dataset_id IS NOT NULL AND model_version IS NULL "
+    "AND metadata_info->>'legacy_checkpoint' IS NULL",
+    "UPDATE api_sources SET model_version = metadata_info->>'schema_version' "
+    "WHERE dataset_id IS NOT NULL AND model_version IS NULL",
     "ALTER TABLE api_sources ADD COLUMN IF NOT EXISTS auth_config JSONB",
     "ALTER TABLE api_sources ADD COLUMN IF NOT EXISTS credential_ciphertext TEXT",
 )

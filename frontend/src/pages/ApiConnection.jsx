@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  ChevronDown,
   Clock3,
   Code2,
   Database,
@@ -30,25 +29,39 @@ import {
 } from "lucide-react";
 import UserTopNavigation from "../components/UserTopNavigation";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
-const AIRFLOW_ORIGIN = import.meta.env.VITE_AIRFLOW_URL || "http://localhost:8080";
-const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/api_dataset_pipeline/grid`;
-const SUPERSET_ORIGIN = import.meta.env.VITE_SUPERSET_URL || "http://localhost:8088";
+function serviceBaseUrl(configuredUrl, fallback) {
+  const url = new URL(configuredUrl || fallback, window.location.origin);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    url.hostname = window.location.hostname;
+  }
+  return url.href.replace(/\/$/, "");
+}
+
+const API_URL = import.meta.env.DEV ? "/api" : serviceBaseUrl(import.meta.env.VITE_API_URL, "/api");
+const AIRFLOW_ORIGIN = serviceBaseUrl(import.meta.env.VITE_AIRFLOW_URL, "http://localhost:8080");
+const AIRFLOW_DAG_URL = `${AIRFLOW_ORIGIN}/dags/universal_lakehouse_pipeline/grid`;
+const SUPERSET_ORIGIN = serviceBaseUrl(import.meta.env.VITE_SUPERSET_URL, "http://localhost:8088");
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+const sourceFieldClass = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 const PIPELINE_STEPS = [
-  { label: "API Ingestion", tasks: ["api_preflight", "ingest_bronze"] },
-  { label: "Silver Candidate", tasks: ["validate_bronze", "process_silver"] },
-  { label: "GX Silver", tasks: ["gx_validate_silver"] },
-  { label: "Silver Publish", tasks: ["publish_silver_candidate", "validate_silver"] },
-  { label: "dbt Gold Build", tasks: ["prepare_gold", "process_gold", "validate_gold"] },
-  { label: "GX Gold Candidate", tasks: ["gx_validate_gold"] },
-  { label: "Candidate Reconciliation", tasks: ["gx_reconcile_silver_gold"] },
-  { label: "Gold Publish", tasks: ["publish_gold"] },
-  { label: "Trino Ready", tasks: ["trino_smoke_test"] },
+  { label: "API Ingestion", tasks: ["api_flow.api_preflight", "api_flow.ingest_bronze"] },
+  {
+    label: "Silver Candidate",
+    tasks: ["api_flow.gx_validate_bronze"],
+    alternatives: ["api_flow.prepare_silver_candidate", "api_flow.prepare_silver_candidate_spark"],
+  },
+  { label: "GX Silver", tasks: ["api_flow.gx_validate_silver"] },
+  { label: "Silver Publish", tasks: ["api_flow.publish_silver_candidate", "api_flow.validate_published_silver"] },
+  { label: "dbt Gold Build", tasks: ["api_gold.prepare_candidate", "api_gold.build_candidate", "api_gold.validate_candidate"] },
+  { label: "GX Gold Candidate", tasks: ["api_gold.gx_validate"] },
+  { label: "Candidate Reconciliation", tasks: ["api_gold.gx_reconcile"] },
+  { label: "Gold Publish", tasks: ["api_gold.publish"] },
+  { label: "Trino Ready", tasks: ["join_and_smoke_test"] },
 ];
 const normalizeSource = (source) => ({
   id: source.id,
-  datasetId: source.dataset_id,
+  datasetId: source.dataset_id || "",
+  modelVersion: source.model_version || "",
   name: source.name,
   endpoint: source.url,
   description: source.description || "",
@@ -71,15 +84,18 @@ function SectionCard({ children, className = "" }) {
   );
 }
 
-function FieldLabel({ children, required = false }) {
+function FieldLabel({ children, htmlFor, required = false }) {
   return (
-    <label className="mb-2 block text-sm font-bold text-slate-700">
+    <label htmlFor={htmlFor} className="mb-2 block text-sm font-bold text-slate-700">
       {children}{required && <span className="ml-1 text-rose-500">*</span>}
     </label>
   );
 }
 
-export default function ApiConnection() {
+export default function ApiConnection({ admin = false }) {
+  const [params] = useSearchParams();
+  const PageContent = admin ? 'div' : 'main';
+  const linkedSourceId = admin ? params.get('source') : null;
   const [sources, setSources] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [search, setSearch] = useState("");
@@ -102,7 +118,7 @@ export default function ApiConnection() {
     loading: false,
     error: "",
   });
-  const [paginationOpen, setPaginationOpen] = useState(false);
+  const [models, setModels] = useState([]);
   const [activeTab, setActiveTab] = useState("history");
   const [dashboardRevision, setDashboardRevision] = useState(0);
   const [pipeline, setPipeline] = useState({ runId: "", state: "idle", tasks: [], gxValidations: [], silverPublication: null, error: "" });
@@ -131,16 +147,25 @@ export default function ApiConnection() {
 
   useEffect(() => {
     let active = true;
+    axios.get(`${API_URL}/api-sources/models`, { headers: authHeader() })
+      .then(({ data }) => { if (active) setModels(data); })
+      .catch(() => {});
     axios.get(`${API_URL}/api-sources`, { headers: authHeader() })
       .then((response) => {
         if (!active) return;
-        setSources((response.data || []).map(normalizeSource));
+        const loaded = (response.data || []).map(normalizeSource);
+        setSources(loaded);
+        const linked = loaded.find((source) => String(source.id) === linkedSourceId);
+        if (linked) selectSource(linked);
+        if (linkedSourceId && !linked) {
+          setSaveState({ loading: false, message: "", error: "Không tìm thấy nguồn API trong tài khoản này." });
+        }
       })
       .catch((error) => {
         if (active) setSaveState({ loading: false, message: "", error: error.response?.data?.detail || "Không tải được danh sách nguồn API." });
       });
     return () => { active = false; };
-  }, []);
+  }, [linkedSourceId]);
 
   useEffect(() => {
     const closeMenu = () => setContextMenu(null);
@@ -198,7 +223,6 @@ export default function ApiConnection() {
     setForm((current) => ({
       ...current,
       [key]: value,
-      ...(key === "url" ? { datasetId: "" } : {}),
     }));
     setSaveState({ loading: false, message: "", error: "" });
     if (key === "url") setPreview({ loading: false, data: [], metadata: null, error: "" });
@@ -212,6 +236,10 @@ export default function ApiConnection() {
       ...current,
       name: source.name,
       datasetId: source.datasetId,
+      modelVersion: source.modelVersion,
+      recordsPath: source.metadataInfo?.records_path || "",
+      paginationMode: source.metadataInfo?.pagination_mode || "",
+      fieldMapping: JSON.stringify(source.metadataInfo?.field_mapping || {}),
       url: source.endpoint,
       description: source.description || "",
       token: "",
@@ -368,13 +396,13 @@ export default function ApiConnection() {
           source_id: selectedSource?.id || null,
           bearer_token: ["bearer", "login"].includes(authType) ? form.token.trim() || null : null,
           limit: 3,
+          records_path: form.recordsPath?.trim() || "",
         },
         { headers: authHeader() },
       );
       setForm((current) => ({
         ...current,
         name: current.name.trim() || response.data.name || "",
-        datasetId: response.data.dataset_id || "",
         description: current.description.trim() || response.data.description || "",
       }));
       setPreview({
@@ -402,7 +430,7 @@ export default function ApiConnection() {
       setSaveState({ loading: false, message: "", error: "Vui lòng nhập tên nguồn và địa chỉ API." });
       return;
     }
-    if (!form.datasetId.trim() || preview.metadata?.dataset_id !== form.datasetId.trim()) {
+    if (!preview.metadata) {
       setSaveState({ loading: false, message: "", error: "Vui lòng kiểm tra nguồn API trước khi lưu." });
       return;
     }
@@ -413,7 +441,11 @@ export default function ApiConnection() {
         `${API_URL}/api-sources`,
         {
           name: form.name.trim(),
-          dataset_id: form.datasetId.trim(),
+          dataset_id: form.datasetId || null,
+          model_version: form.modelVersion || null,
+          records_path: form.recordsPath?.trim() || "",
+          pagination_mode: form.paginationMode || null,
+          field_mapping: JSON.parse(form.fieldMapping || "{}"),
           url: form.url.trim(),
           description: form.description.trim() || null,
           auth_type: authType,
@@ -435,15 +467,12 @@ export default function ApiConnection() {
       setForm((current) => ({ ...current, token: "" }));
       setSaveState({ loading: false, message: "Đã lưu nguồn API vào hệ thống.", error: "" });
     } catch (error) {
-      setSaveState({ loading: false, message: "", error: error.response?.data?.detail || "Không thể lưu nguồn API." });
+      setSaveState({ loading: false, message: "", error: error.response?.data?.detail || (error instanceof SyntaxError ? "Ánh xạ trường phải là JSON hợp lệ." : "Không thể lưu nguồn API.") });
     }
   }
 
   async function runPipeline() {
-    if (!selectedSource?.datasetId) {
-      setPipeline({ runId: "", state: "failed", tasks: [], error: "Nguồn này chưa được đăng ký với API Dataset Pipeline." });
-      return;
-    }
+    if (!selectedSource) return;
     if (["bearer", "login"].includes(authType) && !selectedSource.credentialConfigured) {
       setPipeline({ runId: "", state: "failed", tasks: [], error: "Profile cần được cấu hình xác thực trước khi đồng bộ." });
       return;
@@ -466,13 +495,17 @@ export default function ApiConnection() {
         runId: "",
         state: "failed",
         tasks: [],
-        error: error.response?.data?.detail || "Không thể khởi chạy API Dataset Pipeline.",
+        error: error.response?.data?.detail || "Không thể khởi chạy Đồng bộ API.",
       });
     }
   }
 
-  function pipelineTaskState(index) {
-    const matches = pipeline.tasks.filter((task) => PIPELINE_STEPS[index].tasks.includes(task.task_id));
+  function pipelineTaskState(step) {
+    const matches = pipeline.tasks.filter((task) => step.tasks.includes(task.task_id));
+    const alternatives = pipeline.tasks.filter((task) => step.alternatives?.includes(task.task_id));
+    const activeAlternative = alternatives.find((task) => task.state && task.state !== "skipped");
+    if (activeAlternative) matches.push(activeAlternative);
+    else if (alternatives.length && alternatives.every((task) => task.state === "skipped")) matches.push(alternatives[0]);
     if (matches.some((task) => ["failed", "upstream_failed"].includes(task.state))) return "failed";
     if (matches.some((task) => ["running", "queued", "scheduled"].includes(task.state))) return "running";
     if (matches.length && matches.every((task) => ["success", "skipped"].includes(task.state)) && matches.some((task) => task.state === "skipped")) return "skipped";
@@ -481,19 +514,19 @@ export default function ApiConnection() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <UserTopNavigation />
+    <div className={admin ? "admin-page" : "min-h-screen bg-slate-50 text-slate-900"}>
+      {!admin && <UserTopNavigation />}
 
-      <main className="mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <PageContent className={admin ? "min-w-0" : "mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
         {/* <Link to="/user" className="mb-5 inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-white hover:text-blue-700">
           <ArrowLeft size={17} /> Về trang chủ
         </Link> */}
 
-        <div className="relative mb-5 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/60 to-indigo-50 p-5 shadow-card sm:p-7 lg:p-8">
+        {admin ? <div className="admin-page-heading"><div><h1>Nguồn API</h1><p>Quản lý kết nối và đồng bộ nguồn API của tài khoản.</p></div></div> : <div className="relative mb-5 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/60 to-indigo-50 p-5 shadow-card sm:p-7 lg:p-8">
           <span className="relative mb-3 inline-flex rounded-full bg-blue-700 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white">API ingestion</span>
           <h1 className="relative font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl lg:text-4xl">API Data Source Profiles</h1>
           <p className="relative mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">Lưu endpoint và xác thực thành profile, sau đó chọn profile để kiểm tra hoặc đồng bộ dữ liệu đến dashboard.</p>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,.55fr)]">
           <SectionCard className="order-1 min-w-0">
@@ -514,10 +547,50 @@ export default function ApiConnection() {
                 </div>
 
                 <div>
-                  <FieldLabel required>Dataset ID</FieldLabel>
-                  <input value={form.datasetId} readOnly placeholder="Hệ thống tự nhận diện sau khi kiểm tra API" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm text-slate-600 outline-none" />
-                  <p className="mt-1.5 text-xs text-slate-400">Dataset ID được đọc từ phản hồi API và truyền vào api_dataset_pipeline.</p>
+                  <FieldLabel htmlFor="api-source-model">Model dữ liệu <span className="float-right font-normal text-slate-500">Không bắt buộc</span></FieldLabel>
+                  <select
+                    id="api-source-model"
+                    aria-describedby="api-source-model-hint"
+                    value={form.datasetId ? JSON.stringify([form.datasetId, form.modelVersion]) : ""}
+                    onChange={(event) => {
+                      const [datasetId, modelVersion] = event.target.value ? JSON.parse(event.target.value) : ["", ""];
+                      setForm((current) => ({ ...current, datasetId, modelVersion }));
+                    }}
+                    className={sourceFieldClass}
+                  >
+                    <option value="">Chưa gắn model</option>
+                    {models.map(({ dataset_id, model_version }) => (
+                      <option key={JSON.stringify([dataset_id, model_version])} value={JSON.stringify([dataset_id, model_version])}>
+                        {dataset_id} @ {model_version}
+                      </option>
+                    ))}
+                  </select>
+                  <p id="api-source-model-hint" className="mt-1.5 text-xs text-slate-500">Nếu chưa gắn model, dữ liệu được đồng bộ đến Bronze và chưa qua kiểm tra theo hợp đồng.</p>
                 </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <FieldLabel htmlFor="api-source-records-path">Đường dẫn bản ghi</FieldLabel>
+                    <input id="api-source-records-path" aria-describedby="api-source-records-hint" className={sourceFieldClass} value={form.recordsPath || ""} placeholder="result.items" onChange={(event) => updateForm("recordsPath", event.target.value)} />
+                    <p id="api-source-records-hint" className="mt-1.5 text-xs text-slate-500">Điền khi danh sách bản ghi nằm trong một trường JSON lồng nhau.</p>
+                  </div>
+                  <div className="min-w-0">
+                    <FieldLabel htmlFor="api-source-pagination">Phân trang</FieldLabel>
+                    <select id="api-source-pagination" className={sourceFieldClass} value={form.paginationMode || ""} onChange={(event) => updateForm("paginationMode", event.target.value)}>
+                      <option value="">Mặc định</option>
+                      <option value="none">Một trang</option>
+                      <option value="cursor">Cursor</option>
+                      <option value="page">Theo số trang</option>
+                      <option value="offset">Offset</option>
+                    </select>
+                  </div>
+                </div>
+                {form.datasetId && (
+                  <div>
+                    <FieldLabel htmlFor="api-source-field-mapping">Ánh xạ trường (JSON)</FieldLabel>
+                    <textarea id="api-source-field-mapping" rows={3} className={`${sourceFieldClass} font-mono`} value={form.fieldMapping || ""} placeholder={'{"studentId": "student_id"}'} onChange={(event) => updateForm("fieldMapping", event.target.value)} />
+                  </div>
+                )}
 
                 <div>
                   <FieldLabel required>Địa chỉ API (URL)</FieldLabel>
@@ -549,14 +622,6 @@ export default function ApiConnection() {
                       <Settings2 size={16} />{selectedSource?.credentialConfigured ? "Xác thực lại" : "Cấu hình xác thực"}
                     </button>
                   </div>
-                </div>
-
-                <div className="overflow-hidden rounded-xl border border-slate-200 transition hover:border-blue-200">
-                  <button type="button" onClick={() => setPaginationOpen((current) => !current)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-bold transition hover:bg-slate-50">
-                    <span className="flex items-center gap-2"><Settings2 size={17} className="text-blue-600" />Cách lấy dữ liệu &amp; Phân trang</span>
-                    <ChevronDown size={17} className={`transition ${paginationOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {paginationOpen && <div className="border-t border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">Cấu hình mặc định: đọc JSON từ trang đầu tiên, tối đa 100 bản ghi mỗi yêu cầu.</div>}
                 </div>
 
                 {saveState.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{saveState.error}</p>}
@@ -628,6 +693,10 @@ export default function ApiConnection() {
           <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div><h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">Chi tiết nguồn: {selectedSource?.name}</h2><p className="mt-1 text-xs text-slate-500">Cấu hình kỹ thuật, lịch sử xử lý và kết nối báo cáo</p></div>
             <div className="flex flex-wrap items-center gap-2">
+              {admin && selectedSource.datasetId && selectedSource.modelVersion &&
+                <Link className="admin-button" to={'/admin?' + new URLSearchParams({
+                  view: 'api-models', dataset: selectedSource.datasetId, version: selectedSource.modelVersion,
+                })}>Xem mô hình · {selectedSource.modelVersion}</Link>}
               <a href={AIRFLOW_DAG_URL} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:bg-slate-50 hover:text-blue-700">Mở Airflow</a>
               <button type="button" onClick={runPipeline} disabled={["starting", "queued", "running"].includes(pipeline.state)} className="inline-flex w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-md disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60">
                 <RefreshCw size={16} className={["starting", "queued", "running"].includes(pipeline.state) ? "animate-spin" : ""} />
@@ -640,18 +709,18 @@ export default function ApiConnection() {
               {[{ icon: Save, label: "API profile", value: "Đã lưu vào hệ thống" }, { icon: CheckCircle2, label: "Xác thực", value: selectedSource.authType === "none" ? "Không yêu cầu" : selectedSource.credentialConfigured ? "Đã cấu hình" : "Cần xác thực lại" }, { icon: Settings2, label: "Dataset ID", value: selectedSource.datasetId }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border border-slate-200 p-4 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 flex items-center gap-2 break-all text-sm font-bold"><Icon size={16} className="shrink-0 text-blue-700" />{value}</p></div>)}
             </div>
             <div className={`mt-4 rounded-xl border p-4 text-sm ${pipeline.state === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : pipeline.state === "failed" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-blue-100 bg-blue-50 text-blue-800"}`}>
-              <strong>API Dataset Pipeline:</strong>{" "}
-              {pipeline.state === "idle" && "Sẵn sàng chạy luồng api_dataset_pipeline."}
+              <strong>Đồng bộ API:</strong>{" "}
+              {pipeline.state === "idle" && "Sẵn sàng chạy luồng universal_lakehouse_pipeline."}
               {pipeline.state === "starting" && "Đang gửi yêu cầu khởi chạy đến Airflow..."}
               {["queued", "running"].includes(pipeline.state) && `Đang xử lý ${selectedSource?.name}.`}
-              {pipeline.state === "success" && "Pipeline đã hoàn thành thành công."}
+              {pipeline.state === "success" && (selectedSource.datasetId ? "Pipeline đã hoàn thành thành công." : "Đã xử lý Bronze, chưa xác thực theo hợp đồng.")}
               {pipeline.state === "failed" && (pipeline.error || "Pipeline thực thi thất bại.")}
               {pipeline.runId && <span className="mt-1 block break-all font-mono text-xs opacity-75">Run ID: {pipeline.runId}</span>}
             </div>
-            <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2"><h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Tiến trình thực thi chuẩn</h3><p className="font-data text-[11px] text-slate-500">Orchestrator: Airflow · DAG: api_dataset_pipeline</p></div>
+            <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2"><h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Tiến trình đồng bộ</h3><p className="font-data text-[11px] text-slate-500">Orchestrator: Airflow · DAG: universal_lakehouse_pipeline</p></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
-              {PIPELINE_STEPS.map((step, index) => {
-                const state = pipelineTaskState(index);
+              {(selectedSource.datasetId ? PIPELINE_STEPS : [{ label: "Ghi Bronze", tasks: ["api_flow.ingest_unregistered"] }]).map((step, index) => {
+                const state = pipelineTaskState(step);
                 const stateLabel = { waiting: "Sẵn sàng", running: "Đang chạy", success: "Hoàn thành", skipped: "Không có dữ liệu mới", failed: "Thất bại" }[state];
                 const stateClass = { waiting: "bg-slate-100 text-slate-500", running: "bg-blue-100 text-blue-700", success: "bg-emerald-100 text-emerald-700", skipped: "bg-amber-100 text-amber-700", failed: "bg-rose-100 text-rose-700" }[state];
                 return <div key={step.label} className={`rounded-xl border p-4 transition duration-300 hover:-translate-y-1 hover:shadow-md ${state === "running" ? "border-blue-300 bg-blue-50/50" : state === "failed" ? "border-rose-200" : state === "skipped" ? "border-amber-200 bg-amber-50/50" : "border-slate-200"}`}><div className="flex items-start justify-between gap-2"><span className="font-data text-xs font-bold text-blue-700">{String(index + 1).padStart(2, "0")}</span><span className={`rounded-full px-2 py-1 text-right text-[10px] font-bold ${stateClass}`}>{stateLabel}</span></div><p className="mt-4 text-sm font-bold">{step.label}</p></div>;
@@ -661,7 +730,7 @@ export default function ApiConnection() {
               {pipeline.gxValidations.map((item) => { const passed = item.status === "PASSED"; const skipped = item.status === "SKIPPED"; const unavailable = ["PENDING", "RUNNING", "NOT_AVAILABLE", "RESULT_UNAVAILABLE"].includes(item.status); return <article key={item.task_id} className={`rounded-xl border p-4 ${passed ? "border-emerald-200 bg-emerald-50" : skipped ? "border-amber-200 bg-amber-50" : unavailable ? "border-slate-200 bg-slate-50" : "border-rose-200 bg-rose-50"}`}><div className="flex items-start justify-between gap-2"><div><p className="text-sm font-extrabold text-slate-950">GX {item.layer}</p><p className="mt-1 font-data text-[10px] text-slate-500">Airflow task: {item.task_id}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-extrabold ${passed ? "bg-emerald-100 text-emerald-700" : skipped ? "bg-amber-100 text-amber-700" : unavailable ? "bg-slate-200 text-slate-600" : "bg-rose-100 text-rose-700"}`}>{item.status}</span></div>{skipped && <p className="mt-3 text-xs font-semibold text-amber-800">Không có batch dữ liệu mới nên GX không chạy và không tạo validation evidence.</p>}<dl className="mt-4 grid grid-cols-2 gap-3 text-xs"><div><dt className="font-semibold text-slate-500">Validation ID</dt><dd className="mt-1 break-all font-data text-slate-900">{item.validation_id || "—"}</dd></div><div><dt className="font-semibold text-slate-500">Quyết định</dt><dd className="mt-1 font-bold text-slate-900">{item.merge_allowed === true ? "ALLOWED" : item.merge_allowed === false ? "BLOCKED" : skipped ? "KHÔNG ÁP DỤNG" : "—"}</dd></div><div><dt className="font-semibold text-slate-500">Snapshot</dt><dd className="mt-1 break-all font-data text-slate-900">{item.snapshot_id || "—"}</dd></div><div><dt className="font-semibold text-slate-500">Nessie commit</dt><dd className="mt-1 break-all font-data text-slate-900">{item.nessie_commit_hash || "—"}</dd></div></dl><p className="mt-3 border-t border-current/10 pt-3 font-data text-[10px] text-slate-500">{item.data_asset_ref || (skipped ? "Không tạo evidence vì incremental batch rỗng" : "Chưa có validation evidence")}</p></article>; })}
             </div>}
             {pipeline.silverPublication && <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-950"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-extrabold">Nessie Silver publication</p><span className="rounded-full bg-indigo-100 px-2 py-1 font-extrabold text-indigo-700">{pipeline.silverPublication.status}</span></div><dl className="mt-3 grid gap-3 sm:grid-cols-3"><div><dt className="font-semibold text-indigo-700">Candidate</dt><dd className="mt-1 break-all font-data">{pipeline.silverPublication.candidate_branch || "—"}</dd></div><div><dt className="font-semibold text-indigo-700">Candidate commit</dt><dd className="mt-1 break-all font-data">{pipeline.silverPublication.candidate_hash || "—"}</dd></div><div><dt className="font-semibold text-indigo-700">Publication commit</dt><dd className="mt-1 break-all font-data">{pipeline.silverPublication.publication_hash || "—"}</dd></div></dl></div>}
-            <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-800">GX kiểm tra Silver candidate, Gold candidate và đối soát Silver–Gold trước khi Nessie CAS publish. Gold chỉ được publish khi cả hai approval của candidate còn khớp branch, snapshot và commit đã niêm phong.</p>
+            {selectedSource.datasetId && <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-800">GX kiểm tra Silver candidate, Gold candidate và đối soát Silver–Gold trước khi Nessie CAS publish. Gold chỉ được publish khi cả hai approval của candidate còn khớp branch, snapshot và commit đã niêm phong.</p>}
             <div className="mt-6 border-b border-slate-200"><div className="flex gap-5 overflow-x-auto">{[{ id: "history", label: "Lịch sử cập nhật", icon: History }, { id: "report", label: "Báo cáo liên quan", icon: Table2 }].map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setActiveTab(id)} className={`flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold ${activeTab === id ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"}`}><Icon size={16} />{label}</button>)}</div></div>
             {activeTab === "history" ? <div className="mt-4 grid min-h-28 place-items-center rounded-xl border border-dashed border-slate-200 text-center"><div><Clock3 size={22} className="mx-auto text-slate-400" /><p className="mt-2 text-sm font-semibold text-slate-600">Chưa có thông tin lịch sử cập nhật</p></div></div> : <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">Dashboard – {selectedSource.name}</p><p className="mt-1 text-xs text-slate-500">Báo cáo mở theo phân quyền tài khoản của bạn.</p></div><a href={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/`} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-blue-700">Mở báo cáo</a></div>}
           </div>
@@ -679,7 +748,7 @@ export default function ApiConnection() {
             <iframe key={`${selectedSource.id}-${dashboardRevision}`} title={`Dashboard ${selectedSource.name}`} src={`${SUPERSET_ORIGIN}/superset/dashboard/${encodeURIComponent(selectedSource.dashboardSlug)}/?standalone=3&_refresh=${dashboardRevision}`} className="h-[560px] w-full rounded-xl border border-slate-200 bg-white sm:h-[720px]" />
           </div>
         </SectionCard>}
-      </main>
+      </PageContent>
 
       {contextMenu && <div role="menu" className="fixed z-50 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-2xl" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={(event) => event.stopPropagation()}>
         <button type="button" role="menuitem" onClick={() => openCredentialDialog(contextMenu.source)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">
@@ -762,7 +831,7 @@ export default function ApiConnection() {
         </div>
       </div>}
 
-      <footer className="mt-8 border-t border-slate-200 bg-white"><div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2 px-4 py-5 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><span>© 2026 Trung tâm Công nghệ Phần mềm – Đại học Cần Thơ (CUSC).</span><span>Hỗ trợ kỹ thuật: support@cusc.ctu.edu.vn</span></div></footer>
+      {!admin && <footer className="mt-8 border-t border-slate-200 bg-white"><div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2 px-4 py-5 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><span>© 2026 Trung tâm Công nghệ Phần mềm – Đại học Cần Thơ (CUSC).</span><span>Hỗ trợ kỹ thuật: support@cusc.ctu.edu.vn</span></div></footer>}
     </div>
   );
 }

@@ -1,0 +1,52 @@
+dataset_id: education.dgrl_kq_tong_hop_tonghop
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: dgrl_kq_tong_hop_tonghop.schema.json
+bronze_prefix: bronze/api/education/dgrl_kq_tong_hop_tonghop/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [DGRL_KQ_TONG_HOP_ID, F_MASV, DGRL_PHIEU_DANH_GIA_ID]
+business_key: [record_id]
+silver_table: lakehouse.silver.dgrl_kq_tong_hop_tonghop
+quarantine_table: lakehouse.silver.dgrl_kq_tong_hop_tonghop_quarantine
+fields:
+  - {name: DGRL_KQ_TONG_HOP_ID, type: string, nullable: true}
+  - {name: F_MASV, type: string, nullable: true}
+  - {name: DGRL_PHIEU_DANH_GIA_ID, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_DIEM_RL, type: string, nullable: true}
+  - {name: DGRL_KET_QUA_DG_TRANG_THAI, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_DIEM_RL_SV, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_DIEM_RL_HT, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_CVHT_CHAM, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_SV_CHAM, type: string, nullable: true}
+  - {name: DGRL_KQ_TONG_HOP_DIEM_RL_LP, type: string, nullable: true}
+  - {name: F_NAM_HOC, type: string, nullable: true}
+  - {name: F_HOC_KY, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  DGRL_KQ_TONG_HOP_ID: DGRL_KQ_TONG_HOP_ID
+  F_MASV: F_MASV
+  DGRL_PHIEU_DANH_GIA_ID: DGRL_PHIEU_DANH_GIA_ID
+  DGRL_KQ_TONG_HOP_DIEM_RL: DGRL_KQ_TONG_HOP_DIEM_RL
+  DGRL_KET_QUA_DG_TRANG_THAI: DGRL_KET_QUA_DG_TRANG_THAI
+  DGRL_KQ_TONG_HOP_DIEM_RL_SV: DGRL_KQ_TONG_HOP_DIEM_RL_SV
+  DGRL_KQ_TONG_HOP_DIEM_RL_HT: DGRL_KQ_TONG_HOP_DIEM_RL_HT
+  DGRL_KQ_TONG_HOP_CVHT_CHAM: DGRL_KQ_TONG_HOP_CVHT_CHAM
+  DGRL_KQ_TONG_HOP_SV_CHAM: DGRL_KQ_TONG_HOP_SV_CHAM
+  DGRL_KQ_TONG_HOP_DIEM_RL_LP: DGRL_KQ_TONG_HOP_DIEM_RL_LP
+  F_NAM_HOC: F_NAM_HOC
+  F_HOC_KY: F_HOC_KY
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_dgrl_kq_tong_hop_tonghop
+gold_table: lakehouse.gold.dgrl_kq_tong_hop_tonghop
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    dgrl_kq_tong_hop_tonghop: dgrl_kq_tong_hop_tonghop_alias
+  expected_models: [fct_dgrl_kq_tong_hop_tonghop]
+  expected_tests: [dgrl_kq_tong_hop_tonghop_grain]

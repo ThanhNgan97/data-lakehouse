@@ -1,0 +1,36 @@
+dataset_id: education.ckhoahoc
+model_version: "1.0.0"
+schema_version: "1.0.0"
+json_schema_path: ckhoahoc.schema.json
+bronze_prefix: bronze/api/education/ckhoahoc/
+record_id_field: record_id
+source_updated_at_field: updated_at
+sample_validation_fields: [F_KHOAHOC, F_TENKHOAHOC, F_NAMVAO]
+business_key: [record_id]
+silver_table: lakehouse.silver.ckhoahoc
+quarantine_table: lakehouse.silver.ckhoahoc_quarantine
+fields:
+  - {name: F_KHOAHOC, type: string, nullable: true}
+  - {name: F_TENKHOAHOC, type: string, nullable: true}
+  - {name: F_NAMVAO, type: string, nullable: true}
+  - {name: F_HDDT, type: string, nullable: true}
+  - {name: record_id, type: string, nullable: false}
+  - {name: updated_at, type: timestamp, nullable: false}
+source_to_canonical:
+  F_KHOAHOC: F_KHOAHOC
+  F_TENKHOAHOC: F_TENKHOAHOC
+  F_NAMVAO: F_NAMVAO
+  F_HDDT: F_HDDT
+  record_id: record_id
+  updated_at: updated_at
+silver_initializer: spark_student_course_results_to_silver:initialize_silver
+silver_processor: spark_stdsv_to_silver:prepare_snapshot
+silver_kubernetes: true
+dbt_selector: fct_ckhoahoc
+gold_table: lakehouse.gold.ckhoahoc
+gx_contract_version: 1.0.0
+dbt:
+  outputs:
+    ckhoahoc: ckhoahoc_alias
+  expected_models: [fct_ckhoahoc]
+  expected_tests: [ckhoahoc_grain]

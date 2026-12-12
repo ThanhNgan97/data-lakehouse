@@ -18,7 +18,7 @@ def _candidate_state_root() -> str:
 
 
 def validate_api_candidate_dataset(
-    *, dataset_id: str, run_id: str
+    *, dataset_id: str, run_id: str, contract_version: str | None = None
 ) -> dict[str, Any]:
     """Validate the immutable Silver candidate recorded by its writer."""
     route = resolve_route(
@@ -26,6 +26,7 @@ def validate_api_candidate_dataset(
         data_layer="silver",
         source_kind="api",
         execution_engine="sql",
+        contract_version=contract_version,
     )
     state_file = candidate_state_path(_candidate_state_root(), dataset_id, run_id)
     state = load_candidate_state(state_file)

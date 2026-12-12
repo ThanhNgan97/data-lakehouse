@@ -42,7 +42,7 @@ NESSIE_API_URL = os.getenv("NESSIE_API_URL", "http://localhost:19120/api/v1")
 AIRFLOW_WEBSERVER_URL = os.getenv("AIRFLOW_WEBSERVER_URL", "http://localhost:8080")
 AIRFLOW_FILE_DAG_ID = os.getenv("AIRFLOW_FILE_DAG_ID", "universal_lakehouse_pipeline")
 OZONE_VALIDATION_DAG_ID = os.getenv("OZONE_VALIDATION_DAG_ID", "ozone_read_validation")
-AIRFLOW_API_DAG_ID = os.getenv("AIRFLOW_API_DAG_ID", "api_dataset_pipeline")
+AIRFLOW_API_DAG_ID = os.getenv("AIRFLOW_API_DAG_ID", "universal_lakehouse_pipeline")
 AIRFLOW_API_USERNAME = os.getenv("AIRFLOW_API_USERNAME", "airflow")
 AIRFLOW_API_PASSWORD = os.getenv("AIRFLOW_ADMIN_PASSWORD", "")
 

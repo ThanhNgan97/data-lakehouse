@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DGRL_KQ_TONG_HOP_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.dgrl_kq_tong_hop_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "DGRL_KQ_TONG_HOP_ID",
+          "F_MASV",
+          "DGRL_PHIEU_DANH_GIA_ID",
+          "DGRL_KQ_TONG_HOP_DIEM_RL",
+          "DGRL_KET_QUA_DG_TRANG_THAI",
+          "DGRL_KQ_TONG_HOP_DIEM_RL_SV",
+          "DGRL_KQ_TONG_HOP_DIEM_RL_HT",
+          "DGRL_KQ_TONG_HOP_CVHT_CHAM",
+          "DGRL_KQ_TONG_HOP_SV_CHAM",
+          "DGRL_KQ_TONG_HOP_DIEM_RL_LP",
+          "F_NAM_HOC",
+          "F_HOC_KY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "DGRL_KQ_TONG_HOP_ID": {"type": ["string", "null"]},
+          "F_MASV": {"type": ["string", "null"]},
+          "DGRL_PHIEU_DANH_GIA_ID": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_DIEM_RL": {"type": ["string", "null"]},
+          "DGRL_KET_QUA_DG_TRANG_THAI": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_DIEM_RL_SV": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_DIEM_RL_HT": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_CVHT_CHAM": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_SV_CHAM": {"type": ["string", "null"]},
+          "DGRL_KQ_TONG_HOP_DIEM_RL_LP": {"type": ["string", "null"]},
+          "F_NAM_HOC": {"type": ["string", "null"]},
+          "F_HOC_KY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

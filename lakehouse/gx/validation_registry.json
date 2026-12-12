@@ -1,5 +1,141 @@
 {
   "routes": [
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "bronze",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.bronze.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_bronze",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "silver",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.silver.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_silver",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "gold",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_gold",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.stdsv",
+    "layer": "reconciliation",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.stdsv",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "stdsv_reconciliation",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.student_course_results",
+    "layer": "bronze",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.bronze.student_course_results",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "student_course_results_bronze",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.student_course_results",
+    "layer": "silver",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.silver.student_course_results",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "student_course_results_silver",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.student_course_results",
+    "layer": "gold",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.student_course_results",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "student_course_results_gold",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "dataset_id": "education.student_course_results",
+    "layer": "reconciliation",
+    "contract_version": "1.0.0",
+    "data_asset_ref": "lakehouse.gold.student_course_results",
+    "supported_source_kinds": [
+      "api"
+    ],
+    "suites": {
+      "sql": [
+        {
+          "name": "student_course_results_reconciliation",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
     {
       "dataset_id": "education.teaching_progress", "layer": "bronze", "contract_version": "1.0.0",
       "data_asset_ref": "lakehouse.bronze.teaching_progress",
@@ -50,6 +186,1318 @@
       "data_asset_ref": "lakehouse.gold.learning_outcomes_metrics",
       "supported_source_kinds": ["file", "api", "database"],
       "suites": {"sql": [{"name": "learning_outcomes_silver_gold_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.adhocphantuongduong",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.adhocphantuongduong",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.adhocphantuongduong",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.adhocphantuongduong",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.adhocphantuongduong",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.adhocphantuongduong",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.adhocphantuongduong",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.adhocphantuongduong",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "adhocphantuongduong_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_dtb_plo_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.cdr_dtb_plo_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_dtb_plo_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.cdr_dtb_plo_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_dtb_plo_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_dtb_plo_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_dtb_plo_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_dtb_plo_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "cdr_dtb_plo_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_khung",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.cdr_khung",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_khung",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.cdr_khung",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_khung",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_khung",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_khung",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_khung",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "cdr_khung_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_plo",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.cdr_plo",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_plo",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.cdr_plo",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_plo",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_plo",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cdr_plo",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cdr_plo",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "cdr_plo_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ckhoahoc",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ckhoahoc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ckhoahoc",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ckhoahoc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ckhoahoc",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ckhoahoc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ckhoahoc",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ckhoahoc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ckhoahoc_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cphanloaihocphan",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.cphanloaihocphan",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cphanloaihocphan",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.cphanloaihocphan",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cphanloaihocphan",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cphanloaihocphan",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cphanloaihocphan",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cphanloaihocphan",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "cphanloaihocphan_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdhedt",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdhedt",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdhedt",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdhedt",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdhedt",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdhedt",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdhedt",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdhedt",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdhedt_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdkhoi",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdkhoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdkhoi",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdkhoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdkhoi",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdkhoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdkhoi",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdkhoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdkhoi_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdmh",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdmh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdmh",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdmh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdmh",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdmh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdmh",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdmh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdmh_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdng",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdng",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdng",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdng",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdng_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdngss_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdngss_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdngss_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdngss_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdngss_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdngss_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdngss_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdngss_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdngss_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdnhomng",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ctdnhomng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdnhomng",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ctdnhomng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdnhomng",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdnhomng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ctdnhomng",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ctdnhomng",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ctdnhomng_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cthdthn",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.cthdthn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cthdthn",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.cthdthn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cthdthn",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cthdthn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.cthdthn",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.cthdthn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "cthdthn_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.danhsachxemhocphi_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.danhsachxemhocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.danhsachxemhocphi_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.danhsachxemhocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.danhsachxemhocphi_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.danhsachxemhocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.danhsachxemhocphi_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.danhsachxemhocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "danhsachxemhocphi_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_ket_qua_danh_gia_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dgrl_ket_qua_danh_gia_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_ket_qua_danh_gia_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dgrl_ket_qua_danh_gia_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_ket_qua_danh_gia_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_ket_qua_danh_gia_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_ket_qua_danh_gia_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_ket_qua_danh_gia_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dgrl_ket_qua_danh_gia_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_cap_th_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dgrl_kq_cap_th_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_cap_th_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dgrl_kq_cap_th_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_cap_th_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_kq_cap_th_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_cap_th_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_kq_cap_th_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dgrl_kq_cap_th_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_tong_hop_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dgrl_kq_tong_hop_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_tong_hop_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dgrl_kq_tong_hop_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_tong_hop_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_kq_tong_hop_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_kq_tong_hop_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_kq_tong_hop_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dgrl_kq_tong_hop_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_td_muc_xep_loai_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dgrl_td_muc_xep_loai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_td_muc_xep_loai_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dgrl_td_muc_xep_loai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_td_muc_xep_loai_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_td_muc_xep_loai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dgrl_td_muc_xep_loai_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dgrl_td_muc_xep_loai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dgrl_td_muc_xep_loai_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnh",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.diemnh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnh",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.diemnh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnh",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemnh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnh",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemnh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "diemnh_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnohp_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.diemnohp_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnohp_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.diemnohp_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnohp_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemnohp_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemnohp_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemnohp_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "diemnohp_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemth",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.diemth",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemth",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.diemth",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemth",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemth",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diemth",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diemth",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "diemth_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diem_i_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.diem_i_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diem_i_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.diem_i_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diem_i_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diem_i_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.diem_i_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.diem_i_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "diem_i_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dkhungtctn",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dkhungtctn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dkhungtctn",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dkhungtctn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dkhungtctn",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dkhungtctn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dkhungtctn",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dkhungtctn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dkhungtctn_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dloptn",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dloptn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dloptn",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dloptn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dloptn",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dloptn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dloptn",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dloptn",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dloptn_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.doimamh",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.doimamh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.doimamh",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.doimamh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.doimamh",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.doimamh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.doimamh",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.doimamh",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "doimamh_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdloaicc",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dtdloaicc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdloaicc",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dtdloaicc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdloaicc",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdloaicc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdloaicc",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdloaicc",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dtdloaicc_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdquydoi",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dtdquydoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdquydoi",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dtdquydoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdquydoi",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdquydoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdquydoi",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdquydoi",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dtdquydoi_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploai",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dtdxeploai",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploai",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dtdxeploai",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploai",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdxeploai",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploai",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdxeploai",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dtdxeploai_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploairl",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.dtdxeploairl",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploairl",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.dtdxeploairl",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploairl",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdxeploairl",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.dtdxeploairl",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.dtdxeploairl",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "dtdxeploairl_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.gngayhk",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.gngayhk",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.gngayhk",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.gngayhk",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.gngayhk",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.gngayhk",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.gngayhk",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.gngayhk",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "gngayhk_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hchitiethocphi_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.hchitiethocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hchitiethocphi_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.hchitiethocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hchitiethocphi_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.hchitiethocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hchitiethocphi_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.hchitiethocphi_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "hchitiethocphi_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hdnk_td_phan_loai_hd",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.hdnk_td_phan_loai_hd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hdnk_td_phan_loai_hd",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.hdnk_td_phan_loai_hd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hdnk_td_phan_loai_hd",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.hdnk_td_phan_loai_hd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.hdnk_td_phan_loai_hd",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.hdnk_td_phan_loai_hd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "hdnk_td_phan_loai_hd_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kbangkenckh_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.kbangkenckh_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kbangkenckh_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.kbangkenckh_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kbangkenckh_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kbangkenckh_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kbangkenckh_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kbangkenckh_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "kbangkenckh_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaich_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.kdmdetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaich_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.kdmdetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaich_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaich_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "kdmdetaich_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaincq_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.kdmdetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaincq_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.kdmdetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaincq_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaincq_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "kdmdetaincq_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaisvnckhcq_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.kdmdetaisvnckhcq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaisvnckhcq_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.kdmdetaisvnckhcq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaisvnckhcq_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaisvnckhcq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetaisvnckhcq_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetaisvnckhcq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "kdmdetaisvnckhcq_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetai_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.kdmdetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetai_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.kdmdetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetai_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.kdmdetai_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.kdmdetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "kdmdetai_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaich_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ksvthuchiendetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaich_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ksvthuchiendetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaich_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaich_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetaich_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ksvthuchiendetaich_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaincq_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ksvthuchiendetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaincq_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ksvthuchiendetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaincq_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetaincq_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetaincq_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ksvthuchiendetaincq_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetai_tonghop",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.ksvthuchiendetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetai_tonghop",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.ksvthuchiendetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetai_tonghop",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.ksvthuchiendetai_tonghop",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.ksvthuchiendetai_tonghop",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "ksvthuchiendetai_tonghop_reconciliation", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.stdtd",
+      "layer": "bronze",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.bronze.stdtd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_bronze", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.stdtd",
+      "layer": "silver",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.silver.stdtd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_silver", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.stdtd",
+      "layer": "gold",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.stdtd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "uni_mock_snapshot_gold", "version": "1.0.0"}]}
+    },
+    {
+      "dataset_id": "education.stdtd",
+      "layer": "reconciliation",
+      "contract_version": "1.0.0",
+      "data_asset_ref": "lakehouse.gold.stdtd",
+      "supported_source_kinds": ["api"],
+      "suites": {"sql": [{"name": "stdtd_reconciliation", "version": "1.0.0"}]}
     }
   ]
 }

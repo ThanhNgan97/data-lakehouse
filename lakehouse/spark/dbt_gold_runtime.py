@@ -42,7 +42,7 @@ def store():
 
 
 def state_key(config, run_id):
-    return "orchestration/dbt_gold/" + identity(config.dataset, run_id)[0] + ".json"
+    return "orchestration/dbt_gold/" + identity(config.dataset, run_id, config.model_version)[0] + ".json"
 
 
 def load(config, run_id, optional=False):
@@ -54,13 +54,14 @@ def load(config, run_id, optional=False):
         if optional and getattr(exc, "response", {}).get("Error", {}).get("Code") in ("NoSuchKey", "404"):
             return None
         raise
-    if state["dataset"] != config.dataset or state["run_id"] != run_id:
+    if (state["dataset"] != config.dataset or state["run_id"] != run_id
+            or state.get("model_version", config.model_version) != config.model_version):
         raise RuntimeError("Gold state identity mismatch")
-    job, ref, alias = identity(config.dataset, run_id)
+    job, ref, alias = identity(config.dataset, run_id, config.model_version)
     if (state.get("job") != job or state.get("ref") != ref or state.get("alias") != alias
             or state.get("validation_contract") != SQL_VALIDATION_CONTRACT
             or {name: item.get("alias") for name, item in state.get("outputs", {}).items()}
-            != outputs(config.dataset, run_id)):
+            != outputs(config.dataset, run_id, config.model_version)):
         raise RuntimeError("Gold state contract/output identity mismatch")
     if state["target_ref"] != os.environ.get("GOLD_TARGET_REF", "main"):
         raise RuntimeError("Target ref changed within the same run")
@@ -77,7 +78,7 @@ def prepare(config, run_id):
     state = load(config, run_id, optional=True)
     if state:
         return state
-    job, ref, alias = identity(config.dataset, run_id)
+    job, ref, alias = identity(config.dataset, run_id, config.model_version)
     target = os.environ.get("GOLD_TARGET_REF", "main")
     if target != "main" and not target.startswith("dbt_gold_test_"):
         raise ValueError("Only main or dbt_gold_test_* targets are allowed")
@@ -95,12 +96,12 @@ def prepare(config, run_id):
         if exc.response.status_code != 409 or head(ref) != base_hash:
             raise
 
-    state = {"dataset": config.dataset, "run_id": run_id, "job": job, "ref": ref,
+    state = {"dataset": config.dataset, "model_version": config.model_version, "run_id": run_id, "job": job, "ref": ref,
              "alias": alias, "target_ref": target, "base_hash": base_hash,
              "phase": "prepared", "validation_contract": SQL_VALIDATION_CONTRACT, "source_content": source}
     state["outputs"] = {name: {"alias": candidate_alias,
         "original_content": content(target, "gold." + name, base_hash)}
-        for name, candidate_alias in outputs(config.dataset, run_id).items()}
+        for name, candidate_alias in outputs(config.dataset, run_id, config.model_version).items()}
     save(config, run_id, state)
     return state
 
@@ -111,6 +112,7 @@ def worker_result(state):
     result = response.json()
     if (result["status"] != "passed" or result["ref"] != state["ref"]
             or result.get("dataset") != state["dataset"]
+            or result.get("model_version", state.get("model_version")) != state.get("model_version")
             or result.get("job_id") != state["job"] or result.get("run_id") != state["run_id"]
             or result.get("expected_head") != state["base_hash"]
             or result.get("validation_contract") != SQL_VALIDATION_CONTRACT
@@ -124,7 +126,7 @@ def build(config, run_id):
     if state["phase"] in ("built", "validated", "published"):
         worker_result(state)
         return
-    response = requests.post(WORKER + "/jobs", json={"dataset": config.dataset, "run_id": run_id, "expected_head": state["base_hash"]}, timeout=30)
+    response = requests.post(WORKER + "/jobs", json={"dataset": config.dataset, "model_version": config.model_version, "run_id": run_id, "expected_head": state["base_hash"]}, timeout=30)
     if not response.ok:
         raise RuntimeError(f"dbt worker rejected build: {response.status_code} {response.text}")
     deadline = time.monotonic() + 1200

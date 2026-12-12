@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KBANGKENCKH_TONGHOP mock snapshot API",
+  "type": "object",
+  "required": ["source_system", "dataset", "schema_version", "generated_at", "data"],
+  "properties": {
+    "source_system": {"type": "string"},
+    "dataset": {"const": "education.kbangkenckh_tonghop"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "F_MANV",
+          "F_IDDMCV",
+          "F_GIOCHUAN",
+          "F_GIOTHUCTE",
+          "F_IDVAITRO",
+          "F_MADETAI_DECUONG",
+          "F_LOAI",
+          "F_MADOT",
+          "F_NAMHOC",
+          "F_HOCKY",
+          "record_id",
+          "updated_at"
+        ],
+        "properties": {
+          "F_MANV": {"type": ["string", "null"]},
+          "F_IDDMCV": {"type": ["string", "null"]},
+          "F_GIOCHUAN": {"type": ["string", "null"]},
+          "F_GIOTHUCTE": {"type": ["string", "null"]},
+          "F_IDVAITRO": {"type": ["string", "null"]},
+          "F_MADETAI_DECUONG": {"type": ["string", "null"]},
+          "F_LOAI": {"type": ["string", "null"]},
+          "F_MADOT": {"type": ["string", "null"]},
+          "F_NAMHOC": {"type": ["string", "null"]},
+          "F_HOCKY": {"type": ["string", "null"]},
+          "record_id": {"type": "string", "minLength": 1},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -26,6 +26,10 @@ if (-not $NoReload) {
     $arguments += "--reload"
 }
 
+$env:PYTHONPATH = "$script:RepoRoot;$env:PYTHONPATH"
+if ($env:API_MODELS_DIR -and -not [IO.Path]::IsPathRooted($env:API_MODELS_DIR)) {
+    $env:API_MODELS_DIR = Join-Path $script:RepoRoot $env:API_MODELS_DIR
+}
 Set-Location (Join-Path $script:RepoRoot "backend")
 & $python @arguments
 

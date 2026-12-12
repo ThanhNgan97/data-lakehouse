@@ -26,7 +26,7 @@ export default function AdminDashboard() {
   const drawer = useRef(null);
   const username = localStorage.getItem('username') || 'admin';
   const supersetUrl = import.meta.env.VITE_SUPERSET_DASHBOARD_URL ||
-    'http://localhost:8088/superset/dashboard/1/?standalone=3';
+    'http://172.16.20.144:8088/superset/dashboard/1/?standalone=3';
   const safeSupersetUrl = URL.canParse(supersetUrl, window.location.href) &&
     ['http:', 'https:'].includes(new URL(supersetUrl, window.location.href).protocol);
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
+import { apiModelBaseUrl, apiModelError, apiModelTimeout } from './adminApiModelClient';
 
-const registryUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api') + '/admin/api-models';
+const registryUrl = apiModelBaseUrl + '/admin/api-models';
 const layers = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' };
 const adminLink = (view, params = {}) => '/admin?' + new URLSearchParams({ view, ...params });
 const byVersion = (a, b) => b.model_version.localeCompare(a.model_version, 'en', { numeric: true });
@@ -13,14 +14,18 @@ function useRegistry(path, revision) {
     if (path === null) return;
     const controller = new AbortController();
     axios.get(registryUrl + path, {
+      timeout: apiModelTimeout,
       headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
       signal: controller.signal,
     }).then(({ data }) => {
-      if (!controller.signal.aborted) setResult({ path, revision, data });
-    }).catch(({ response }) => {
+      if (!controller.signal.aborted) setResult(
+        (path === '' ? Array.isArray(data) : typeof data?.yaml === 'string')
+          ? { path, revision, data }
+          : { path, revision, error: 'Backend không trả registry hợp lệ. Kiểm tra cấu hình proxy /api.' },
+      );
+    }).catch((error) => {
       if (!controller.signal.aborted) setResult({
-        path, revision, error: typeof response?.data?.detail === 'string'
-          ? response.data.detail : 'Không tải được danh mục mô hình API.',
+        path, revision, error: apiModelError(error, 'Không tải được danh mục mô hình API.'),
       });
     });
     return () => controller.abort();

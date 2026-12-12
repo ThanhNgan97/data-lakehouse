@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { apiModelBaseUrl, apiModelError, apiModelTimeout } from './adminApiModelClient';
 
-const api = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 const textFor = { same: 'Khớp kiểu quan sát', added: 'Trường mới', missing: 'Chưa thấy trong mẫu',
   type: 'Khác kiểu', uncertain: 'Chỉ thấy null', unobserved: 'Chưa có mẫu' };
 
@@ -18,13 +18,12 @@ export default function AdminApiModelEvolution() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const request = (method, endpoint, data, signal) => axios({
-    method, url: api + endpoint, data, signal,
+    method, url: apiModelBaseUrl + endpoint, data, signal, timeout: apiModelTimeout,
     headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
   });
 
   function showError(failure) {
-    const detail = failure.response?.data?.detail;
-    setError(typeof detail === 'string' ? detail : 'Không thể thực hiện yêu cầu. Kiểm tra giá trị đã nhập.');
+    setError(apiModelError(failure, 'Không thể thực hiện yêu cầu. Kiểm tra giá trị đã nhập.'));
   }
 
   useEffect(() => {

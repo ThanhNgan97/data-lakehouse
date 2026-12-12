@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
+import { apiModelBaseUrl, apiModelError, apiModelTimeout } from './adminApiModelClient';
 
-const api = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 const modelsUrl = '/admin?view=api-models';
 const builderUrl = '/admin?view=api-model-builder';
 const draftApi = '/admin/api-models';
 const request = (method, path, data, signal) => axios({
-  method, url: api + path, data, signal,
+  method, url: apiModelBaseUrl + path, data, signal,
+  timeout: path.endsWith('/release') ? 95000 : apiModelTimeout,
   headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
 });
 const steps = ['Kết nối', 'Mẫu JSON', 'Schema & Mapping', 'Xử lý', 'Chạy thử', 'Phát hành'];
@@ -20,10 +21,7 @@ const defaultConfig = {
 const emptyDraft = { dataset_id: '', base_version: null, proposed_version: '', configuration: defaultConfig };
 
 function messageFor(error) {
-  const detail = error.response?.data?.detail;
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) return detail.map(({ loc, msg }) => loc.slice(1).join('.') + ' · ' + msg).join(' | ');
-  return 'Yêu cầu chưa hoàn tất. Vui lòng thử lại.';
+  return apiModelError(error, 'Yêu cầu chưa hoàn tất. Vui lòng thử lại.');
 }
 
 export default function AdminApiModelBuilder() {
@@ -73,6 +71,10 @@ export default function AdminApiModelBuilder() {
       action,
     ]).then(([list, sourceList, selected]) => {
       if (controller.signal.aborted) return;
+      if (!Array.isArray(list.data) || !Array.isArray(sourceList.data) || (draftId && !selected.data?.configuration)) {
+        setLoadError('Backend không trả dữ liệu bản nháp hợp lệ. Kiểm tra cấu hình proxy /api và phiên bản backend.');
+        return;
+      }
       setDrafts(list.data);
       setSources(sourceList.data);
       const saved = selected.data;
@@ -83,7 +85,12 @@ export default function AdminApiModelBuilder() {
       setRevision(saved?.revision ?? null);
       setDirty(false);
     }).catch((failure) => {
-      if (!controller.signal.aborted) setLoadError(messageFor(failure));
+      if (!controller.signal.aborted) {
+        const path = failure.config?.url;
+        setLoadError((path ? path + ' · ' : '') + messageFor(failure));
+        setLoading(false);
+        controller.abort();
+      }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });

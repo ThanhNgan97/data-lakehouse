@@ -24,7 +24,7 @@ function messageFor(error) {
   return apiModelError(error, 'Yêu cầu chưa hoàn tất. Vui lòng thử lại.');
 }
 
-const initialConnection = { name: '', url: '', auth_type: 'none', token: '', login_url: '', username: '', password: '',
+const initialConnection = { url: '', auth_type: 'none', token: '', login_url: '', username: '', password: '',
   username_field: 'username', password_field: 'password', token_field: 'access_token', request_format: 'json' };
 
 function ConnectionInputs({ value, onChange }) {
@@ -33,10 +33,9 @@ function ConnectionInputs({ value, onChange }) {
       onChange={event => onChange({ ...value, [key]: event.target.value })} />
   </label>;
   return <>
-    {input('name', 'Tên nguồn')}
     {input('url', 'URL API · GET', 'url')}
     <label>Xác thực<select className="admin-input" value={value.auth_type}
-      onChange={event => onChange({ ...initialConnection, name: value.name, url: value.url, auth_type: event.target.value })}>
+      onChange={event => onChange({ ...initialConnection, url: value.url, auth_type: event.target.value })}>
       <option value="none">Không xác thực</option><option value="bearer">Bearer token</option><option value="login">Đăng nhập lấy token</option>
     </select></label>
     {value.auth_type === 'bearer' && input('token', 'Bearer token', 'password')}
@@ -218,41 +217,30 @@ export default function AdminApiModelBuilder() {
     run(check ? 'Đang lưu và kiểm tra mẫu…' : 'Đang lưu…', async () => {
       const saved = await persist();
       if (check) {
-        await request('post', draftApi + '/drafts/' + saved.id + '/checks', { revision: saved.revision });
+        await request('post', draftApi + '/drafts/' + saved.id + '/checks', {
+          revision: saved.revision, connection: source ? undefined : await temporaryConnection(),
+        });
         await loadReview(saved.id);
       } else setNotice('Đã lưu bản nháp · revision ' + saved.revision);
     });
   }
 
-  async function createSource() {
-    const { name, url, auth_type, token, ...login } = connection;
-    if (sources.some(item => item.url === url.trim())) {
-      setError('URL đã tồn tại. Hãy chọn nguồn API đã lưu.');
-      return null;
-    }
+  async function temporaryConnection() {
+    const { url, auth_type, token, ...login } = connection;
     let bearer = token.trim();
     if (auth_type === 'login') {
       const result = await request('post', '/api-sources/authenticate', login);
       bearer = result.data.access_token;
     }
-    const { password, ...authConfig } = login;
-    const { data } = await request('post', '/api-sources', {
-      name, url, auth_type, create_only: true, pagination_mode: config.pagination_mode,
-      bearer_token: bearer || null, auth_config: auth_type === 'login' ? authConfig : null,
-    });
-    setSources(previous => [data, ...previous]);
-    setConnection(initialConnection);
-    updateConfig({ source_id: data.id });
-    return data.id;
+    return { url: url.trim(), bearer_token: bearer || null };
   }
 
   function takeSample(path = config.records_path) {
     setSample(null);
     run('Đang chạy thử GET…', async () => {
-      const sourceId = source?.id ?? await createSource();
-      if (!sourceId) return;
       const { data } = await request('post', draftApi + '/draft-sample', {
-        source_id: sourceId, records_path: path, pagination_mode: config.pagination_mode,
+        ...(source ? { source_id: source.id } : { connection: await temporaryConnection() }),
+        records_path: path, pagination_mode: config.pagination_mode,
       });
       setSample(data);
       if (data.records_path !== null) {
@@ -264,7 +252,7 @@ export default function AdminApiModelBuilder() {
             ...existing.get(field.name), observed_type: field.observed_type,
           });
         }
-        updateConfig({ source_id: sourceId, records_path: data.records_path, fields: [...existing.values()].slice(0, 100) });
+        updateConfig({ records_path: data.records_path, fields: [...existing.values()].slice(0, 100) });
       }
     });
   }
@@ -315,7 +303,7 @@ export default function AdminApiModelBuilder() {
 
   const latest = review?.checks.find((check) => check.revision === revision);
   const included = config.fields.filter(field => field.included);
-  const canConnect = source || (connection.name.trim() && connection.url.trim() &&
+  const canConnect = source || (connection.url.trim() &&
     (connection.auth_type === 'none' || (connection.auth_type === 'bearer' ? connection.token.trim() :
       connection.login_url.trim() && connection.username.trim() && connection.password)));
   const validName = /^[A-Za-z_][A-Za-z0-9_]{0,95}$/.test(newField) && !config.fields.some(field => field.source === newField);
@@ -356,10 +344,19 @@ export default function AdminApiModelBuilder() {
                 updateConfig({ source_id: item?.id ?? null, pagination_mode: item?.metadata_info?.pagination_mode || 'none',
                   records_path: item?.metadata_info?.records_path || null, fields: [], record_id_field: '', updated_at_field: '', business_key: '', gold_template_version: null });
               }}>
-                <option value="">+ Nhập API mới</option>
+                <option value="">Nhập URL để chạy thử</option>
                 {sources.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select></label>
-              {!source && <ConnectionInputs value={connection} onChange={setConnection}/>}
+              {!source && <ConnectionInputs value={connection} onChange={next => {
+                if (next.url !== connection.url && sample) {
+                  if (!window.confirm('Đổi URL sẽ bỏ mẫu và các trường hiện tại. Tiếp tục?')) return;
+                  updateConfig({ records_path: null, fields: [], record_id_field: '', updated_at_field: '',
+                    business_key: '', gold_template_version: null });
+                }
+                setSample(null);
+                setReview(null);
+                setConnection(next.url === connection.url ? next : { ...next, token: '', password: '' });
+              }}/>}
               {source && <code className="break-all">GET {source.url}</code>}
               {source && <p>Xác thực đã lưu: {source.auth_type === 'none' ? 'Không yêu cầu' : source.credential_configured ? 'Đã cấu hình' : 'Cần cấu hình'}</p>}
               <label>Phân trang<select className="admin-input" value={config.pagination_mode} onChange={(event) => {
@@ -369,9 +366,9 @@ export default function AdminApiModelBuilder() {
                 <option value="page">Số trang</option><option value="offset">Offset</option>
               </select></label>
               <button className="admin-button admin-primary" disabled={!canConnect} onClick={() => takeSample()}>
-                <Play size={16}/>{source ? 'Chạy thử GET' : 'Lưu nguồn và chạy thử'}
+                <Play size={16}/>Chạy thử GET
               </button>
-              {!source && <small>Dùng URL HTTPS công khai hoặc nguồn đã được cấp phép. Nguồn được lưu trước khi chạy thử. Nhập token trong phần xác thực, tránh đưa vào URL.</small>}
+              {!source && <small>Chạy thử không tạo nguồn API. Bản nháp chỉ lưu cấu hình mô hình. Khi mở lại, nhập URL và thông tin xác thực để chạy thử.</small>}
               {sample && <><h2><Braces size={18}/> JSON mẫu</h2>
               {sample && <label>Đường dẫn bản ghi<select className="admin-input" value={config.records_path ?? '__choose'} onChange={(event) => updateConfig({
                 records_path: event.target.value === '__choose' ? null : event.target.value,
@@ -410,7 +407,7 @@ export default function AdminApiModelBuilder() {
                   </tr>)}</tbody>
                 </table>
               </div>}
-                  {source && <div className="flex flex-wrap gap-2">
+                  {(source || sample || config.fields.length > 0) && <div className="flex flex-wrap gap-2">
                     <input className="admin-input flex-1" aria-label="Tên trường mới" placeholder="Tên trường mới" value={newField}
                       onChange={event => setNewField(event.target.value.trim())}/>
                     <button className="admin-button" disabled={!validName || config.fields.length >= 100} onClick={() => {
@@ -483,6 +480,8 @@ export default function AdminApiModelBuilder() {
                       </button>
                       {latest?.report.status !== 'passed' && <p>Cần kiểm thử đạt trên revision này.</p>}
                     </div>}
+              {review?.release?.status === 'published' && !source &&
+                <Link className="admin-button" to="/admin?view=api-sources">Mở Nguồn API để tạo nguồn</Link>}
               {review?.release?.status === 'published' && source && <>
                 <div><button className="admin-button" onClick={apply}>Áp dụng phiên bản</button></div>
                 <Link className="admin-button" to={'/admin?' + new URLSearchParams({ view: 'api-sources', source: source.id })}>Về nguồn để Sync</Link>
@@ -495,8 +494,8 @@ export default function AdminApiModelBuilder() {
         <div className="admin-toolbar admin-builder-footer">
           {error && <p className="mr-auto" role="alert">{error}</p>}
           {(notice || pending) && <p className="mr-auto" role="status">{notice || pending}</p>}
-          <button className="admin-button" disabled={!!pending || !source} onClick={() => save(false)}>Lưu bản nháp</button>
-          <button className="admin-button admin-primary" disabled={!!pending || !source} onClick={() => save(true)}>Lưu và kiểm tra mẫu</button>
+          <button className="admin-button" disabled={!!pending || (!source && !config.fields.length)} onClick={() => save(false)}>Lưu bản nháp</button>
+          <button className="admin-button admin-primary" disabled={!!pending || !canConnect || (!source && !config.fields.length)} onClick={() => save(true)}>Lưu và kiểm tra mẫu</button>
         </div>
       </>}
       <dialog ref={fieldDetails} className="admin-confirm" aria-labelledby="model-field-heading">

@@ -89,6 +89,25 @@ def test_draft_revision_owner_and_no_secrets(client):
     assert http.post("/admin/api-models/draft-sample", json={"source_id": 99}).status_code == 404
 
 
+def test_temporary_sample_is_admin_only_and_read_only(client, monkeypatch):
+    http, account = client
+    api = "/admin/api-models"
+    connection = {"url": "https://fixture.example/temporary", "bearer_token": "fixture-secret"}
+    body = {"connection": connection}
+    account.role = "user"
+    assert http.post(api + "/draft-sample", json=body).status_code == 403
+    account.role = "admin"
+    calls = []
+    monkeypatch.setattr(drafts, "claim_sample_slot", lambda uid: calls.append(uid))
+    monkeypatch.setattr(drafts, "sample_source", lambda *args: calls.append(args) or {"sample": []})
+    response = http.post(api + "/draft-sample", json=body)
+    assert response.json() == {"sample": []}
+    assert calls == [1, (connection["url"], "fixture-secret", "none", None)]
+    assert http.get(api + "/drafts").json() == []
+    assert http.post(api + "/draft-sample", json={**body, "source_id": 99}).status_code == 422
+    assert http.post(api + "/drafts", json={"configuration": body}).status_code == 422
+
+
 def test_sampling_path_choice_with_redaction():
     payload = {"data": [{"score": 1, "secret": "private-fixture", "missing": None},
                         {"score": "2", "secret": "private-fixture", "missing": None}],
@@ -261,7 +280,8 @@ def test_gold_preview_reuses_published_ctdmh_template(monkeypatch):
     assert preview["json_schema"] == json.loads((definitions / existing["json_schema_path"]).read_text(encoding="utf-8"))
 
 
-def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tmp_path):
+@pytest.mark.parametrize("temporary", [True, False])
+def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tmp_path, temporary):
     import shutil
     import yaml
 
@@ -284,6 +304,8 @@ def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tm
         ],
     }
     api = "/admin/api-models"
+    if temporary:
+        configuration.pop("source_id")
     payload = {"dataset_id": "education.ctdmh", "proposed_version": "1.1.0", "configuration": configuration}
     saved = http.post(api + "/drafts", json=payload).json()
     path = f"{api}/drafts/{saved['id']}"
@@ -295,7 +317,13 @@ def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tm
         "validation": inspect_rows([fixture_row]),
         "sample": [{"record_id": "•••"}],
     })
-    check = http.post(path + "/checks", json={"revision": 1})
+    check_body = {"revision": 1}
+    if temporary:
+        assert http.post(path + "/checks", json=check_body).status_code == 422
+        check_body["connection"] = {"url": "https://temporary.example", "bearer_token": "fixture-secret"}
+    check = http.post(path + "/checks", json=check_body)
+    for secret in ("temporary.example", "fixture-secret"):
+        assert secret not in http.get(path).text + http.get(path + "/checks").text
     assert check.status_code == 201 and check.json()["report"]["status"] == "passed", check.text
     assert http.post(path + "/release", json={"revision": 1}).status_code == 503
     monkeypatch.setattr(drafts, "deployment_configured", lambda: True)
@@ -309,6 +337,7 @@ def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tm
 
     def deploy(release):
         artifact = release.artifact
+        assert "fixture-secret" not in str(artifact) and "temporary.example" not in str(artifact)
         model = artifact["definition"]
         (registry_path / "education.ctdmh.1.1.0.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
         (registry_path / model["json_schema_path"]).write_text(json.dumps(artifact["schema"]), encoding="utf-8")
@@ -320,6 +349,9 @@ def test_release_retry_and_apply_do_not_write_on_failure(client, monkeypatch, tm
     assert http.post(path + "/release", json={"revision": 1}).json() == released
     apply_path = f"{api}/releases/{pending_id}/apply"
     request = {"source_id": 99, "expected_dataset": None, "expected_version": None}
+    if temporary:
+        assert http.post(apply_path, json=request).status_code == 409
+        return
     monkeypatch.setattr(drafts, "_assert_api_source_idle", lambda _: pending(None))
     assert http.post(apply_path, json=request).status_code == 502
     monkeypatch.setattr(drafts, "_assert_api_source_idle", lambda _: None)

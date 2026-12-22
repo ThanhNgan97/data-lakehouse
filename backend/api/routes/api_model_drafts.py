@@ -91,10 +91,22 @@ class DraftUpdate(DraftPayload):
     revision: int = Field(ge=1)
 
 
-class SamplePayload(StrictPayload):
-    source_id: int = Field(gt=0)
+class SampleOptions(StrictPayload):
     records_path: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_.]*$")
     pagination_mode: Pagination = "none"
+
+
+class SamplePayload(SampleOptions):
+    source_id: int = Field(gt=0)
+
+
+class TemporaryConnection(StrictPayload):
+    url: str = Field(min_length=1, max_length=8192, repr=False)
+    bearer_token: str | None = Field(default=None, max_length=16384, repr=False)
+
+
+class TemporarySample(SampleOptions):
+    connection: TemporaryConnection
 
 
 def owned_source(db, user_id, source_id):
@@ -132,8 +144,6 @@ def build_preview(payload, registry):
     config = payload.configuration
     errors = []
     missing = []
-    if config.source_id is None:
-        errors.append("Chọn nguồn API trước.")
     if any(not field.source for field in config.fields):
         errors.append("Tên trường nguồn là bắt buộc.")
     if len({field.source for field in config.fields}) != len(config.fields):
@@ -294,18 +304,23 @@ def preview_draft(payload: DraftPayload, user=Depends(get_current_active_admin),
 
 
 @router.post("/draft-sample")
-def draft_sample(payload: SamplePayload, user=Depends(get_current_active_admin), db: Session = Depends(get_db)):
+def draft_sample(payload: SamplePayload | TemporarySample, user=Depends(get_current_active_admin), db: Session = Depends(get_db)):
     user_id = _user_id(user)
-    source = owned_source(db, user_id, payload.source_id)
-    token = _stored_bearer_token(source)
-    if source.auth_type in {"bearer", "login"} and not token:
-        raise HTTPException(422, "Nguồn cần xác thực lại trước khi lấy mẫu.")
+    if isinstance(payload, TemporarySample):
+        url, token = payload.connection.url, payload.connection.bearer_token
+    else:
+        source = owned_source(db, user_id, payload.source_id)
+        url, token = source.url, source_token(source)
     claim_sample_slot(user_id)
-    return sample_source(source.url, token if source.auth_type != "none" else None, payload.pagination_mode, payload.records_path)
+    return sample_source(url, token, payload.pagination_mode, payload.records_path)
 
 
 class RevisionRequest(StrictPayload):
     revision: int = Field(ge=1)
+
+
+class CheckRequest(RevisionRequest):
+    connection: TemporaryConnection | None = None
 
 
 class ApplyRequest(StrictPayload):
@@ -362,7 +377,7 @@ def list_checks(draft_id: int, user=Depends(get_current_active_admin), db: Sessi
 
 
 @router.post("/drafts/{draft_id}/checks", status_code=201)
-def run_check(draft_id: int, request: RevisionRequest, user=Depends(get_current_active_admin), db: Session = Depends(get_db)):
+def run_check(draft_id: int, request: CheckRequest, user=Depends(get_current_active_admin), db: Session = Depends(get_db)):
     user_id = _user_id(user)
     draft = owned_draft(db, user_id, draft_id)
     if request.revision != draft.revision:
@@ -374,11 +389,20 @@ def run_check(draft_id: int, request: RevisionRequest, user=Depends(get_current_
     report = {"scope": "sample", "checks": preview["errors"] + preview["missing"],
               "total": 0, "valid": 0, "invalid": 0, "issues": [], "sample": [], "status": "failed"}
     if not preview["errors"]:
-        source = owned_source(db, user_id, config.source_id)
-        report["source_fingerprint"] = source_fingerprint(source)
+        if config.source_id is None:
+            if not request.connection:
+                raise HTTPException(422, "Nhập lại URL và thông tin xác thực để kiểm tra mẫu.")
+            url, token = request.connection.url, request.connection.bearer_token
+            report["temporary_connection"] = True
+        else:
+            if request.connection:
+                raise HTTPException(422, "Bản nháp đã liên kết với nguồn API.")
+            source = owned_source(db, user_id, config.source_id)
+            url, token = source.url, source_token(source)
+            report["source_fingerprint"] = source_fingerprint(source)
         claim_sample_slot(user_id)
         try:
-            sample = sample_source(source.url, source_token(source), config.pagination_mode, config.records_path,
+            sample = sample_source(url, token, config.pagination_mode, config.records_path,
                                    inspect_rows=lambda rows: evaluate_rows(rows, preview, config))
             report.update(sample["validation"], sample=sample["sample"])
             if not report["total"]:
@@ -418,9 +442,12 @@ def publish_draft(draft_id: int, request: RevisionRequest, user=Depends(get_curr
         if (not artifact or preview["errors"] or preview["missing"] or not check
                 or check.report["status"] != "passed" or check.checksum != artifact["checksum"]):
             raise HTTPException(422, "Cần cấu hình đủ và lần kiểm thử đạt trên đúng revision.")
-        source = owned_source(db, user_id, payload.configuration.source_id)
-        if source_fingerprint(source) != check.report.get("source_fingerprint"):
-            raise HTTPException(409, "Nguồn đã đổi cấu hình xác thực hoặc URL. Hãy chạy thử lại.")
+        if payload.configuration.source_id is not None:
+            source = owned_source(db, user_id, payload.configuration.source_id)
+            if source_fingerprint(source) != check.report.get("source_fingerprint"):
+                raise HTTPException(409, "Nguồn đã đổi cấu hình xác thực hoặc URL. Hãy chạy thử lại.")
+        elif not check.report.get("temporary_connection"):
+            raise HTTPException(409, "Cần kiểm tra lại mẫu cho mô hình chưa liên kết nguồn.")
         release = ApiModelRelease(draft_id=draft.id, revision=draft.revision, dataset_id=draft.dataset_id,
                                   model_version=draft.proposed_version, checksum=artifact["checksum"], artifact=artifact)
         db.add(release)

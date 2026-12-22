@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiModelBaseUrl, apiModelError, apiModelTimeout } from './adminApiModelClient';
+import { Braces, Cable, Table2, Play, Plus } from 'lucide-react';
 
 const modelsUrl = '/admin?view=api-models';
 const builderUrl = '/admin?view=api-model-builder';
@@ -11,17 +12,49 @@ const request = (method, path, data, signal) => axios({
   timeout: path.endsWith('/release') ? 95000 : apiModelTimeout,
   headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
 });
-const steps = ['Kết nối', 'Mẫu JSON', 'Schema & Mapping', 'Xử lý', 'Chạy thử', 'Phát hành'];
 const types = ['string', 'integer', 'long', 'double', 'boolean', 'timestamp'];
 const defaultConfig = {
   source_id: null, records_path: null, pagination_mode: 'none', fields: [],
-  layer: 'bronze', record_id_field: '', updated_at_field: '', business_key: '',
+  layer: 'silver', record_id_field: '', updated_at_field: '', business_key: '',
   gold_template_version: null,
 };
 const emptyDraft = { dataset_id: '', base_version: null, proposed_version: '', configuration: defaultConfig };
 
 function messageFor(error) {
   return apiModelError(error, 'Yêu cầu chưa hoàn tất. Vui lòng thử lại.');
+}
+
+const initialConnection = { name: '', url: '', auth_type: 'none', token: '', login_url: '', username: '', password: '',
+  username_field: 'username', password_field: 'password', token_field: 'access_token', request_format: 'json' };
+
+function ConnectionInputs({ value, onChange }) {
+  const input = (key, title, type = 'text') => <label>{title}
+    <input className="admin-input" type={type} value={value[key]} autoComplete="off"
+      onChange={event => onChange({ ...value, [key]: event.target.value })} />
+  </label>;
+  return <>
+    {input('name', 'Tên nguồn')}
+    {input('url', 'URL API · GET', 'url')}
+    <label>Xác thực<select className="admin-input" value={value.auth_type}
+      onChange={event => onChange({ ...initialConnection, name: value.name, url: value.url, auth_type: event.target.value })}>
+      <option value="none">Không xác thực</option><option value="bearer">Bearer token</option><option value="login">Đăng nhập lấy token</option>
+    </select></label>
+    {value.auth_type === 'bearer' && input('token', 'Bearer token', 'password')}
+    {value.auth_type === 'login' && <>
+      {input('login_url', 'URL đăng nhập', 'url')}
+      {input('username', 'Tài khoản')}
+      {input('password', 'Mật khẩu', 'password')}
+      <details><summary>Định dạng đăng nhập</summary>
+        {input('username_field', 'Trường tài khoản')}
+        {input('password_field', 'Trường mật khẩu')}
+        {input('token_field', 'Đường dẫn token')}
+        <label>Định dạng<select className="admin-input" value={value.request_format}
+          onChange={event => onChange({ ...value, request_format: event.target.value })}>
+          <option value="json">JSON</option><option value="form">Form</option>
+        </select></label>
+      </details>
+    </>}
+  </>;
 }
 
 export default function AdminApiModelBuilder() {
@@ -31,7 +64,9 @@ export default function AdminApiModelBuilder() {
   const [sources, setSources] = useState([]);
   const [draft, setDraft] = useState(emptyDraft);
   const [revision, setRevision] = useState(null);
-  const [step, setStep] = useState(0);
+  const [connection, setConnection] = useState(initialConnection);
+  const [newField, setNewField] = useState('');
+  const createdDraft = useRef(null);
   const [sample, setSample] = useState(null);
   const [preview, setPreview] = useState(null);
   const [dirty, setDirty] = useState(false);
@@ -54,6 +89,14 @@ export default function AdminApiModelBuilder() {
   const source = sources.find((item) => item.id === config.source_id);
 
   useEffect(() => {
+    if (draftId && createdDraft.current === draftId) {
+      createdDraft.current = null;
+      return;
+    }
+    setConnection(initialConnection);
+    setNewField('');
+    setFieldQuery('');
+    setUnconfirmedOnly(false);
     const controller = new AbortController();
     setLoading(true);
     setLoadError('');
@@ -62,7 +105,6 @@ export default function AdminApiModelBuilder() {
     setSample(null);
     setPreview(null);
     setReview(null);
-    setStep(0);
     const action = draftId ? request('get', draftApi + '/drafts/' + encodeURIComponent(draftId), undefined, controller.signal)
       : Promise.resolve({ data: null });
     Promise.all([
@@ -127,9 +169,17 @@ export default function AdminApiModelBuilder() {
     updateDraft({ configuration: { ...config, ...values } });
   }
 
-  function updateField(name, values) {
+  function updateField(name, values, remove = false) {
+    const field = config.fields.find(item => item.source === name);
+    const deselect = remove || values.included === false;
     updateConfig({
-      fields: config.fields.map((field) => field.source === name ? { ...field, ...values } : field),
+      fields: remove ? config.fields.filter(item => item !== field)
+        : config.fields.map(item => item === field ? { ...item, ...values } : item),
+      record_id_field: deselect && config.record_id_field === name ? '' : config.record_id_field,
+      updated_at_field: deselect && config.updated_at_field === name ? '' : config.updated_at_field,
+      business_key: config.business_key && config.business_key === field.target
+        ? (deselect ? '' : values.target ?? field.target) : config.business_key,
+      gold_template_version: null,
     });
   }
 
@@ -149,40 +199,73 @@ export default function AdminApiModelBuilder() {
     }
   }
 
-  function save() {
-    run('Đang lưu…', async () => {
-      const { data } = await request(revision ? 'patch' : 'post', draftApi + '/drafts' + (revision ? '/' + draftId : ''),
-        revision ? { ...draft, revision } : draft);
-      setDirty(false);
-      setRevision(data.revision);
-      setReview(null);
-      setDrafts((previous) => [data, ...previous.filter((item) => item.id !== data.id)]);
-      if (!draftId) {
-        setParams({ view: 'api-model-builder', draft: data.id }, { replace: true });
-      } else {
-        setNotice('Đã lưu bản nháp · revision ' + data.revision);
-      }
+  async function persist() {
+    if (!dirty && revision) return { id: draftId, revision };
+    const { data } = await request(revision ? 'patch' : 'post', draftApi + '/drafts' + (revision ? '/' + draftId : ''),
+      revision ? { ...draft, revision } : draft);
+    setDirty(false);
+    setRevision(data.revision);
+    setReview(null);
+    setDrafts((previous) => [data, ...previous.filter((item) => item.id !== data.id)]);
+    if (!draftId) {
+      createdDraft.current = String(data.id);
+      setParams({ view: 'api-model-builder', draft: data.id }, { replace: true });
+    }
+    return data;
+  }
+
+  function save(check) {
+    run(check ? 'Đang lưu và kiểm tra mẫu…' : 'Đang lưu…', async () => {
+      const saved = await persist();
+      if (check) {
+        await request('post', draftApi + '/drafts/' + saved.id + '/checks', { revision: saved.revision });
+        await loadReview(saved.id);
+      } else setNotice('Đã lưu bản nháp · revision ' + saved.revision);
     });
+  }
+
+  async function createSource() {
+    const { name, url, auth_type, token, ...login } = connection;
+    if (sources.some(item => item.url === url.trim())) {
+      setError('URL đã tồn tại. Hãy chọn nguồn API đã lưu.');
+      return null;
+    }
+    let bearer = token.trim();
+    if (auth_type === 'login') {
+      const result = await request('post', '/api-sources/authenticate', login);
+      bearer = result.data.access_token;
+    }
+    const { password, ...authConfig } = login;
+    const { data } = await request('post', '/api-sources', {
+      name, url, auth_type, create_only: true, pagination_mode: config.pagination_mode,
+      bearer_token: bearer || null, auth_config: auth_type === 'login' ? authConfig : null,
+    });
+    setSources(previous => [data, ...previous]);
+    setConnection(initialConnection);
+    updateConfig({ source_id: data.id });
+    return data.id;
   }
 
   function takeSample(path = config.records_path) {
     setSample(null);
-    run('Đang lấy mẫu…', async () => {
+    run('Đang chạy thử GET…', async () => {
+      const sourceId = source?.id ?? await createSource();
+      if (!sourceId) return;
       const { data } = await request('post', draftApi + '/draft-sample', {
-        source_id: config.source_id, records_path: path, pagination_mode: config.pagination_mode,
+        source_id: sourceId, records_path: path, pagination_mode: config.pagination_mode,
       });
       setSample(data);
       if (data.records_path !== null) {
         const existing = new Map(config.fields.map((field) => [field.source, field]));
         for (const field of data.fields) {
           existing.set(field.name, {
-            source: field.name, target: '', spark_type: null, included: false, required: false, nullable: true,
+            source: field.name, target: field.name.toLowerCase(), included: true, required: false, nullable: true,
+            spark_type: ({ integer: 'long', number: 'double', boolean: 'boolean', string: 'string' })[field.observed_type] || null,
             ...existing.get(field.name), observed_type: field.observed_type,
           });
         }
-        updateConfig({ records_path: data.records_path, fields: [...existing.values()].slice(0, 100) });
+        updateConfig({ source_id: sourceId, records_path: data.records_path, fields: [...existing.values()].slice(0, 100) });
       }
-      setStep(1);
     });
   }
 
@@ -194,23 +277,21 @@ export default function AdminApiModelBuilder() {
     });
   }
 
-  function openReview(nextStep) {
-    setStep(nextStep);
-    run('Đang tải kết quả…', async () => {
-      const { data } = await request('get', draftApi + '/drafts/' + draftId + '/checks');
-      setReview(data);
-    });
+  async function loadReview(id) {
+    const { data } = await request('get', draftApi + '/drafts/' + id + '/checks');
+    setReview(data);
   }
 
-  function checkSavedDraft() {
-    run('Đang kiểm tra mẫu…', async () => {
-      await request('post', draftApi + '/drafts/' + draftId + '/checks', { revision });
-      const { data } = await request('get', draftApi + '/drafts/' + draftId + '/checks');
-      setReview(data);
-    });
+  function selectKey(key, property, name) {
+    updateConfig({ [key]: name, fields: config.fields.map(field => {
+      if (!name || !field.included || field[property] !== name) return field;
+      return { ...field, required: true, nullable: false,
+        spark_type: key === 'updated_at_field' ? 'timestamp' : field.spark_type };
+    }) });
   }
 
   function publish() {
+    if (!window.confirm('Phát hành ' + draft.dataset_id + ' · ' + draft.proposed_version + ' vào registry?')) return;
     run('Đang gửi yêu cầu phát hành…', async () => {
       const { data } = await request('post', draftApi + '/drafts/' + draftId + '/release', { revision });
       setReview((current) => ({ ...current, release: data }));
@@ -233,6 +314,11 @@ export default function AdminApiModelBuilder() {
   }
 
   const latest = review?.checks.find((check) => check.revision === revision);
+  const included = config.fields.filter(field => field.included);
+  const canConnect = source || (connection.name.trim() && connection.url.trim() &&
+    (connection.auth_type === 'none' || (connection.auth_type === 'bearer' ? connection.token.trim() :
+      connection.login_url.trim() && connection.username.trim() && connection.password)));
+  const validName = /^[A-Za-z_][A-Za-z0-9_]{0,95}$/.test(newField) && !config.fields.some(field => field.source === newField);
 
   return (
     <section className="admin-page">
@@ -257,30 +343,24 @@ export default function AdminApiModelBuilder() {
             {drafts.map((item) => <option value={item.id} key={item.id}>{item.dataset_id || 'Chưa đặt tên'} · #{item.id}</option>)}
           </select>
         </div>}
-        <div className="admin-panel" aria-busy={!!pending}>
-          <ol className="admin-toolbar admin-builder-stepper" aria-label="Các bước đăng ký">
-            {steps.map((title, index) => <li key={title}>
-              <button className="admin-button" aria-current={index === step ? 'step' : undefined}
-                disabled={!!pending || (index > 3 && (!revision || dirty))}
-                onClick={() => index > 3 ? openReview(index) : setStep(index)}>{index + 1}. {title}</button>
-            </li>)}
-          </ol>
-          <fieldset disabled={!!pending} className="admin-builder-body">
-            <legend className="px-2 font-semibold">{steps[step]}</legend>
-            {step === 0 && <div className="admin-form">
-              <label>Nguồn API đã lưu<select className="admin-input" value={config.source_id || ''} onChange={(event) => {
+        <fieldset disabled={!!pending} className="admin-builder-body" aria-busy={!!pending}>
+          <div className="model-workspace">
+            <aside className="admin-panel admin-form">
+              <h2><Cable size={18}/> Kết nối API</h2>
+              <label>Nguồn API<select className="admin-input" value={config.source_id || ''} onChange={(event) => {
                 const item = sources.find((entry) => String(entry.id) === event.target.value);
                 setSample(null);
+                setConnection(initialConnection);
+                setFieldQuery('');
+                setUnconfirmedOnly(false);
                 updateConfig({ source_id: item?.id ?? null, pagination_mode: item?.metadata_info?.pagination_mode || 'none',
                   records_path: item?.metadata_info?.records_path || null, fields: [], record_id_field: '', updated_at_field: '', business_key: '', gold_template_version: null });
               }}>
-                <option value="">Chọn nguồn API</option>
+                <option value="">+ Nhập API mới</option>
                 {sources.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select></label>
-              <div><Link className="admin-button" to="/admin?view=api-sources" target="_blank" rel="noopener">Khai báo nguồn API trong tab mới</Link>
-                <button className="admin-button ml-2" onClick={() => run('Đang tải nguồn…', async () => {
-                  const { data } = await request('get', '/api-sources'); setSources(data);
-                })}>Tải lại nguồn</button></div>
+              {!source && <ConnectionInputs value={connection} onChange={setConnection}/>}
+              {source && <code className="break-all">GET {source.url}</code>}
               {source && <p>Xác thực đã lưu: {source.auth_type === 'none' ? 'Không yêu cầu' : source.credential_configured ? 'Đã cấu hình' : 'Cần cấu hình'}</p>}
               <label>Phân trang<select className="admin-input" value={config.pagination_mode} onChange={(event) => {
                 setSample(null); updateConfig({ pagination_mode: event.target.value });
@@ -288,10 +368,11 @@ export default function AdminApiModelBuilder() {
                 <option value="none">Không phân trang</option><option value="cursor">Cursor</option>
                 <option value="page">Số trang</option><option value="offset">Offset</option>
               </select></label>
-              <div><button className="admin-button admin-primary" disabled={!source} onClick={() => takeSample()}>Kết nối và lấy mẫu GET</button></div>
-            </div>}
-            {step === 1 && <div className="admin-form">
-              <p>Mẫu giới hạn, mọi giá trị khác null được che phía server. Kết quả chỉ mô tả các dòng quan sát được.</p>
+              <button className="admin-button admin-primary" disabled={!canConnect} onClick={() => takeSample()}>
+                <Play size={16}/>{source ? 'Chạy thử GET' : 'Lưu nguồn và chạy thử'}
+              </button>
+              {!source && <small>Nguồn được lưu trước khi chạy thử. Nhập token trong phần xác thực, tránh đưa vào URL.</small>}
+              {sample && <><h2><Braces size={18}/> JSON mẫu</h2>
               {sample && <label>Đường dẫn bản ghi<select className="admin-input" value={config.records_path ?? '__choose'} onChange={(event) => updateConfig({
                 records_path: event.target.value === '__choose' ? null : event.target.value,
                 fields: [], record_id_field: '', updated_at_field: '', business_key: '', gold_template_version: null,
@@ -303,15 +384,20 @@ export default function AdminApiModelBuilder() {
                 sample.row_count ? `${sample.row_count} dòng mẫu · ${sample.pages_checked} trang đã kiểm tra` :
                 sample.paths.length > 1 && sample.records_path === null ? 'Có nhiều mảng. Chọn đường dẫn rồi lấy mẫu lại.' : 'Chưa có bản ghi để suy ra schema.'}</p>}
               {!!sample?.sample.length && sample.records_path === config.records_path && <details open><summary>Xem JSON đã che</summary><pre className="admin-model-config" tabIndex={0}>{JSON.stringify(sample.sample, null, 2)}</pre></details>}
-              <div><button className="admin-button" disabled={!source} onClick={() => takeSample()}>Lấy mẫu lại</button></div>
-            </div>}
-            {step === 2 && <div className="admin-form">
-              <p>Kiểu quan sát chỉ là gợi ý. Xác nhận kiểu đích và ràng buộc trong chi tiết trường.</p>
+              <small>Giá trị khác null đã được che. Mẫu giới hạn tối đa 100 trường.</small></>}
+            </aside>
+            <div className="model-editor">
+              <section className="admin-panel">
+                <div className="admin-panel-header">
+                  <h2><Table2 size={18}/> Trường dữ liệu</h2>
+                  <span>{included.length} / {config.fields.length} đã chọn</span>
+                </div>
+                <div className="admin-form">
               {!!config.fields.length && <div className="admin-toolbar px-0">
-                <input className="admin-input" aria-label="Tìm trường nguồn" value={fieldQuery} onChange={(event) => setFieldQuery(event.target.value)} />
-                <label className="!flex items-center"><input type="checkbox" checked={unconfirmedOnly} onChange={(event) => setUnconfirmedOnly(event.target.checked)} /> Trường đã chọn chưa xác nhận</label>
+                <input className="admin-input" placeholder="Tìm trường…" aria-label="Tìm trường nguồn" value={fieldQuery} onChange={(event) => setFieldQuery(event.target.value)} />
+                <label className="!flex items-center"><input type="checkbox" checked={unconfirmedOnly} onChange={(event) => setUnconfirmedOnly(event.target.checked)} /> Chưa đủ thông tin</label>
               </div>}
-              {!visibleFields.length ? <p>{config.fields.length ? 'Không có trường khớp bộ lọc.' : 'Chưa có trường. Lấy mẫu JSON trước.'}</p> : <div className="admin-grid-scroll" role="region" aria-label="Ánh xạ trường" tabIndex={0}>
+              {!visibleFields.length ? <p>{config.fields.length ? 'Không có trường khớp bộ lọc.' : 'Chưa có trường. Chạy thử API để lấy trường từ JSON.'}</p> : <div className="admin-grid-scroll" role="region" aria-label="Ánh xạ trường" tabIndex={0}>
                 <table className="admin-grid"><thead><tr>{['Dùng', 'Trường nguồn', 'Kiểu quan sát', 'Cột đích', 'Kiểu đích', 'Chi tiết'].map((title) => <th key={title} scope="col">{title}</th>)}</tr></thead>
                   <tbody>{visibleFields.map((field) => <tr key={field.source}>
                     <td><input type="checkbox" aria-label={'Dùng ' + field.source} checked={field.included} onChange={(event) => updateField(field.source, { included: event.target.checked })} /></td>
@@ -324,8 +410,24 @@ export default function AdminApiModelBuilder() {
                   </tr>)}</tbody>
                 </table>
               </div>}
-            </div>}
-            {step === 3 && <div className="admin-form">
+                  {source && <div className="flex flex-wrap gap-2">
+                    <input className="admin-input flex-1" aria-label="Tên trường mới" placeholder="Tên trường mới" value={newField}
+                      onChange={event => setNewField(event.target.value.trim())}/>
+                    <button className="admin-button" disabled={!validName || config.fields.length >= 100} onClick={() => {
+                      updateConfig({ fields: [...config.fields, { source: newField, target: newField.toLowerCase(),
+                        included: true, required: false, nullable: true, spark_type: null, observed_type: 'unknown' }] });
+                      setNewField('');
+                      setFieldQuery('');
+                      setUnconfirmedOnly(false);
+                    }}><Plus size={16}/> Thêm trường</button>
+                    {newField && !validName && <small>Tên phải duy nhất, tối đa 96 ký tự A–Z, a–z, 0–9 hoặc _, không bắt đầu bằng số.</small>}
+                    {config.fields.length >= 100 && <small>Đã đạt giới hạn 100 trường.</small>}
+                  </div>}
+                </div>
+              </section>
+              <section className="admin-panel admin-form">
+                <h2>Đăng ký mô hình</h2>
+                <div className="model-keys">
               <label>Dataset ID<input className="admin-input" placeholder="education.ten_dataset" value={draft.dataset_id} onChange={(event) => updateDraft({ dataset_id: event.target.value })} /></label>
               <label>Phiên bản đề xuất<input className="admin-input" placeholder="1.0.0" value={draft.proposed_version} onChange={(event) => updateDraft({ proposed_version: event.target.value })} /></label>
               <label>Tầng cao nhất<select className="admin-input" value={config.layer} onChange={(event) => updateConfig({ layer: event.target.value, gold_template_version: null })}>
@@ -333,12 +435,16 @@ export default function AdminApiModelBuilder() {
               </select></label>
               {config.layer !== 'bronze' && <>
                 {[['record_id_field', 'Trường record ID', 'source'], ['updated_at_field', 'Trường thời gian cập nhật', 'source'], ['business_key', 'Khóa nghiệp vụ', 'target']].map(([key, title, property]) => (
-                  <label key={key}>{title}<select className="admin-input" value={config[key]} onChange={(event) => updateConfig({ [key]: event.target.value })}>
+                  <label key={key}>{title}<select className="admin-input" value={config[key]} onChange={(event) => selectKey(key, property, event.target.value)}>
                     <option value="">Chưa xác nhận</option>
                     {[...new Set(config.fields.filter((field) => field.included && field[property]).map((field) => field[property]))].map((name) => <option key={name}>{name}</option>)}
                   </select></label>
                 ))}
               </>}
+                </div>
+                {config.layer === 'bronze' ? <p>Bronze chỉ lưu dữ liệu thô. Chọn Silver hoặc Gold để cấu hình mô hình.</p> :
+                  <small>Các trường khóa sẽ bắt buộc và không cho phép null. Trường cập nhật dùng kiểu timestamp.</small>}
+                {config.layer === 'silver' && <p>Backend yêu cầu xác nhận GX và đích Silver trước khi cho phép phát hành.</p>}
               <div><button className="admin-button" onClick={validate}>Kiểm tra cấu hình</button></div>
               {preview && <div className="admin-panel admin-form">
                 <p>Đích dự kiến: <strong>{preview.destination || 'Chưa xác định'}</strong></p>
@@ -353,10 +459,8 @@ export default function AdminApiModelBuilder() {
                 <details><summary>JSON Schema dự kiến</summary><pre className="admin-model-config" tabIndex={0}>{JSON.stringify(preview.json_schema, null, 2)}</pre></details>
               </div>}
               {config.layer === 'gold' && config.gold_template_version && !preview && <p>Mẫu đã chọn: {config.gold_template_version}. Kiểm tra lại để xem cấu hình.</p>}
-            </div>}
-            {step === 4 && <div className="admin-form">
-              <p>Kiểm tra trực tiếp mẫu giới hạn trên revision đã lưu. Kết quả phản ánh mẫu đã đọc.</p>
-              <div><button className="admin-button admin-primary" onClick={checkSavedDraft}>Chạy thử trên mẫu</button></div>
+                {revision && !dirty && !review && <button className="admin-button" onClick={() => run('Đang tải…', () => loadReview(draftId))}>Xem kết quả và trạng thái phát hành</button>}
+                {review && <>
               {latest ? <>
                 <p><strong>{latest.report.status === 'passed' ? 'Đạt trên mẫu' : 'Kiểm tra chưa đạt'}</strong>
                   {' · '}{latest.report.valid}/{latest.report.total} dòng hợp lệ</p>
@@ -371,16 +475,11 @@ export default function AdminApiModelBuilder() {
                   <pre className="admin-model-config">{JSON.stringify(latest.report.sample, null, 2)}</pre></details>}
               </> : <p>Revision này chưa có kết quả kiểm tra.</p>}
               {review?.checks.some((check) => check.revision !== revision) && <p>Kết quả của revision cũ đã hết hiệu lực.</p>}
-            </div>}
-            {step === 5 && <div className="admin-form">
-              <p><strong>{draft.dataset_id || 'Chưa chọn dataset'}</strong> · {draft.proposed_version || 'Chưa chọn phiên bản'} · {config.layer}</p>
-              <p>Nguồn: {source?.name || 'Chưa chọn'} · revision {revision}</p>
-              {config.layer === 'bronze' ? <p>Nguồn thô có thể Sync trực tiếp ở trang Nguồn API.</p> :
-                !review?.deployment_configured ? <p>Chưa cấu hình dịch vụ Git và xác nhận runtime.</p> :
+                {config.layer === 'bronze' ? null : !review.deployment_configured ? <p>Chưa cấu hình dịch vụ Git và xác nhận runtime.</p> :
                   review.release?.status === 'published' ? <p>Đã phát hành · Git {review.release.git_commit}</p> :
                     <div>
                       <button className="admin-button admin-primary" disabled={latest?.report.status !== 'passed'} onClick={publish}>
-                        {review.release ? 'Kiểm tra lại phát hành' : 'Phát hành'}
+                        {review.release ? 'Kiểm tra lại phát hành' : 'Đăng ký vào registry'}
                       </button>
                       {latest?.report.status !== 'passed' && <p>Cần kiểm thử đạt trên revision này.</p>}
                     </div>}
@@ -388,17 +487,16 @@ export default function AdminApiModelBuilder() {
                 <div><button className="admin-button" onClick={apply}>Áp dụng phiên bản</button></div>
                 <Link className="admin-button" to={'/admin?' + new URLSearchParams({ view: 'api-sources', source: source.id })}>Về nguồn để Sync</Link>
               </>}
-            </div>}
-          </fieldset>
-          {error && <p className="admin-state" role="alert">{error}</p>}
-          {(notice || pending) && <p className="admin-state" role="status">{notice || pending}</p>}
-          <div className="admin-toolbar admin-builder-footer">
-            <button className="admin-button" disabled={step === 0 || !!pending} onClick={() => setStep(step - 1)}>Quay lại</button>
-            <button className="admin-button" disabled={!!pending} onClick={save}>Lưu bản nháp</button>
-            {step < 3 && <button className="admin-button admin-primary" disabled={!!pending} onClick={() => setStep(step + 1)}>Tiếp tục</button>}
-            {step === 3 && <button className="admin-button admin-primary" disabled={!!pending || !revision || dirty} onClick={() => openReview(4)}>Tiếp tục</button>}
-            {step === 4 && <button className="admin-button admin-primary" disabled={!!pending} onClick={() => openReview(5)}>Xem lại để phát hành</button>}
+                </>}
+              </section>
+            </div>
           </div>
+        </fieldset>
+        <div className="admin-toolbar admin-builder-footer">
+          {error && <p className="mr-auto" role="alert">{error}</p>}
+          {(notice || pending) && <p className="mr-auto" role="status">{notice || pending}</p>}
+          <button className="admin-button" disabled={!!pending || !source} onClick={() => save(false)}>Lưu bản nháp</button>
+          <button className="admin-button admin-primary" disabled={!!pending || !source} onClick={() => save(true)}>Lưu và kiểm tra mẫu</button>
         </div>
       </>}
       <dialog ref={fieldDetails} className="admin-confirm" aria-labelledby="model-field-heading">
@@ -407,6 +505,11 @@ export default function AdminApiModelBuilder() {
           <label><input type="checkbox" checked={detailField.required} onChange={(event) => updateField(detailName, { required: event.target.checked })} /> Bắt buộc có trường</label>
           <label><input type="checkbox" checked={detailField.nullable} onChange={(event) => updateField(detailName, { nullable: event.target.checked })} /> Cho phép null</label>
         </div>}
+        <button className="admin-button" onClick={() => {
+          if (!window.confirm('Xóa trường ' + detailName + ' khỏi bản nháp?')) return;
+          updateField(detailName, {}, true);
+          fieldDetails.current.close();
+        }}>Xóa trường</button>
         <button className="admin-button" onClick={() => fieldDetails.current.close()}>Đóng</button>
       </dialog>
     </section>

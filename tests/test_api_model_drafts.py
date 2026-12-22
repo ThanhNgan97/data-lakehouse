@@ -139,7 +139,7 @@ def test_cursor_loop_rejected_without_fetching_third_page(monkeypatch):
     (401, b"", 422),
     (200, b"x" * (model_sampling.MAX_BYTES + 1), 422),
     (200, b"{", 422),
-])
+], ids=["redirect", "unauthorized", "oversized", "invalid-json"])
 def test_bounded_fetch_never_follows_redirects(response_status, body, expected):
     from io import BytesIO
     from time import monotonic
@@ -183,7 +183,10 @@ def test_bronze_and_silver_gold_contracts():
             ],
         },
     }
+    payload["configuration"]["fields"].append({"source": "excluded", "required": True, "included": False})
     silver = drafts.build_preview(drafts.DraftPayload(**payload), {})
+    items = silver["json_schema"]["properties"]["data"]["items"]
+    assert "excluded" not in items["properties"] and "excluded" not in items["required"]
     assert silver["errors"] == []
     assert silver["destination"] == "lakehouse.silver.education_fixture"
     assert "silver_processor" in silver["yaml"]

@@ -124,8 +124,25 @@
 .admin-rail[data-collapsed="true"] .admin-nav-group { height: 1px; overflow: hidden; margin: 8px 4px; color: transparent; background: var(--admin-line); }
 .admin-model-config { max-height: 55vh; overflow: auto; padding: 16px; background: var(--admin-subtle); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.admin-builder-stepper [aria-current="step"] { background: var(--admin-selected); border-color: var(--admin-primary); }
-.admin-builder-body { min-width: 0; margin: 8px 12px; border: 1px solid var(--admin-line); border-radius: 8px; }
-.admin-builder-body .admin-form > label { max-width: 470px; }
-.admin-builder-body table input[type="checkbox"], .admin-builder-body table select { width: auto; }
+.admin-builder-body { min-width: 0; container-type: inline-size; }
+.model-workspace, .model-editor, .model-keys { display: grid; gap: 16px; align-items: start; }
+.model-workspace { grid-template-columns: minmax(244px, 26%) minmax(0, 1fr); }
+.model-workspace :is(.admin-form, .model-editor, label, input, select, details) { min-width: 0; }
+.model-workspace .admin-form { grid-template-columns: minmax(0, 1fr); }
+.model-workspace h2 { display: flex; align-items: center; gap: 8px; color: var(--admin-navy); }
+.model-workspace summary { cursor: pointer; color: var(--admin-primary); }
+.model-workspace small { color: var(--admin-muted); font-size: 13px; }
+.model-workspace .admin-grid-scroll { max-height: 390px; border: 1px solid var(--admin-line); border-radius: 8px; }
+.model-workspace .admin-grid :is(td, th) { padding: 6px 8px; }
+.model-workspace .admin-grid input[type="text"], .model-workspace td .admin-input { min-width: 112px; }
+.model-workspace input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--admin-primary); }
+.model-workspace .admin-toolbar > input { width: auto; flex: 1; }
+.model-workspace tr:has(:checked) { background: var(--admin-selected); }
+.model-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 880px) {
+  .model-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 560px) {
+  .model-keys { grid-template-columns: minmax(0, 1fr); }
+}
 .admin-builder-footer { position: sticky; bottom: 0; border-top: 1px solid var(--admin-line); background: var(--admin-surface); z-index: 2; }

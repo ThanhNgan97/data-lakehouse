@@ -142,7 +142,7 @@ def build_preview(payload, registry):
     properties = {}
     required = []
     for field in config.fields:
-        if not field.source:
+        if not field.source or (config.layer != "bronze" and not field.included):
             continue
         definition = {}
         if field.spark_type:

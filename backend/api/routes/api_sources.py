@@ -59,6 +59,7 @@ class TriggerApiPipelineRequest(BaseModel):
 
 
 class SaveApiSourceRequest(BaseModel):
+    create_only: bool = False
     name: str
     dataset_id: str | None = None
     model_version: str | None = None
@@ -458,6 +459,8 @@ def save_api_source(
         .first()
     )
     is_new = source is None
+    if request.create_only and not is_new:
+        raise HTTPException(409, "URL đã tồn tại. Hãy chọn nguồn API đã lưu.")
     if model and model.definition.get("portal_release"):
         raise HTTPException(422, "Dùng thao tác Áp dụng phiên bản đối với model phát hành từ wizard.")
     if source and (source.metadata_info or {}).get("model_bundle_checksum"):

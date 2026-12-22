@@ -217,13 +217,13 @@ def test_saving_the_same_url_updates_metadata_and_preserves_stored_credential(mo
         metadata_info={"schema_version": "2.0"},
     )
 
-    result = save_api_source(
-        request=request,
-        response=response,
-        current_user=SimpleNamespace(id=7),
-        db=db,
-    )
+    with pytest.raises(HTTPException) as conflict:
+        save_api_source(request.model_copy(update={"create_only": True}), response, SimpleNamespace(id=7), db)
+    assert conflict.value.status_code == 409
+    assert source.name == "Old name"
+    assert source.credential_ciphertext == ciphertext
 
+    result = save_api_source(request, response, SimpleNamespace(id=7), db)
     assert response.status_code == 200
     assert db.committed is True
     assert db.added == []

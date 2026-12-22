@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import ssl
 import time
 from threading import Lock
@@ -35,13 +36,51 @@ def claim_sample_slot(user_id):
         _sample_slots[user_id] = now + 15
 
 
+def _public_address(host):
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        # Use an absolute DNS name so container search domains cannot change the target.
+        name = host.removesuffix(".")
+        if ("." not in name or name == "localhost" or name.endswith((".localhost", ".local"))
+                or len(name) > 253 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                                        for label in name.split("."))):
+            raise ValueError
+        try:
+            answers = socket.getaddrinfo(name + ".", None, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise HTTPException(502, "Không thể phân giải tên miền API nguồn.") from exc
+        addresses = [ipaddress.ip_address(answer[4][0]) for answer in answers]
+    else:
+        addresses = [literal]
+
+    if not addresses:
+        raise ValueError
+    for address in addresses:
+        # is_global alone includes multicast and some special ranges on Python 3.11.
+        if not address.is_global or address.is_multicast or address.is_reserved:
+            raise ValueError
+        if address.version == 4:
+            if address in ipaddress.ip_network("192.0.0.0/24") or str(address) == "168.63.129.16":
+                raise ValueError
+        elif (address not in ipaddress.ip_network("2000::/3")
+              or address in ipaddress.ip_network("2002::/16")
+              or address in ipaddress.ip_network("2001::/23")
+              or address in ipaddress.ip_network("3fff::/20")):
+            raise ValueError
+    return addresses[0]
+
+
 def _connection(url):
     try:
         parts = urlsplit(url)
         host = parts.hostname
         if (parts.scheme not in {"http", "https"} or not host or parts.username is not None
-                or parts.password is not None or parts.fragment or parts.path.startswith("//")):
+                or parts.password is not None or parts.fragment or parts.path.startswith("//")
+                or "%" in host or "\\" in parts.netloc or parts.port == 0
+                or any(ord(char) < 32 or ord(char) == 127 for char in url)):
             raise ValueError
+        host = host.encode("idna").decode("ascii").lower()
         default_port = 443 if parts.scheme == "https" else 80
         port = parts.port or default_port
         authority = f"[{host}]" if ":" in host else host
@@ -51,12 +90,17 @@ def _connection(url):
         origins = json.loads(os.getenv("API_MODEL_PREVIEW_ORIGINS") or "{}")
         if not isinstance(origins, dict):
             raise ValueError
-        ip = ipaddress.ip_address(origins[origin])
+        if origin in origins:
+            ip = ipaddress.ip_address(origins[origin])
+        elif parts.scheme == "https":
+            ip = _public_address(host)
+        else:
+            raise ValueError
         checked_ip = getattr(ip, "ipv4_mapped", None) or ip
         if checked_ip.is_unspecified or checked_ip.is_link_local or checked_ip.is_multicast or checked_ip.is_loopback:
             raise ValueError
     except (KeyError, TypeError, ValueError):
-        raise HTTPException(403, "Endpoint chưa được cấp phép lấy mẫu.")
+        raise HTTPException(403, "Chỉ lấy mẫu từ API HTTPS công khai hoặc nguồn đã được cấp phép.")
     kwargs = {"port": port, "timeout": urllib3.Timeout(connect=3, read=2.0)}
     if parts.scheme == "https":
         pool = urllib3.HTTPSConnectionPool(

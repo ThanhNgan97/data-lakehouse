@@ -105,17 +105,52 @@ def test_sampling_path_choice_with_redaction():
         model_sampling.describe_sample([payload, payload], "data")
 
 
-def test_preview_origin_pins_address_and_denies_unapproved(monkeypatch):
+def test_preview_origin_preserves_explicit_pins(monkeypatch):
+    monkeypatch.setattr(model_sampling.socket, "getaddrinfo", lambda *a, **kw: pytest.fail("Unexpected DNS"))
     monkeypatch.setenv("API_MODEL_PREVIEW_ORIGINS",
                        '{"https://fixture.example":"192.0.2.12","http://metadata.example":"169.254.169.254"}')
     pool, _, host = model_sampling._connection("https://fixture.example/v1?limit=5")
     assert pool.host == "192.0.2.12" and host == "fixture.example"
     assert pool.assert_hostname == "fixture.example"
     pool.close()
-    for url in ["https://another.example/", "https://fixture.example:8443/",
+    for url in ["http://another.example/", "https://localhost/",
                 "https://user:pass@fixture.example/", "http://metadata.example/"]:
         with pytest.raises(HTTPException) as failure:
             model_sampling._connection(url)
+        assert failure.value.status_code == 403
+
+
+def test_preview_public_https_pins_dns_and_verifies_hostname(monkeypatch):
+    monkeypatch.delenv("API_MODEL_PREVIEW_ORIGINS", raising=False)
+    calls = []
+
+    def resolve(host, port, **kwargs):
+        calls.append(host)
+        return [(2, 1, 6, "", ("1.1.1.1", 0)), (10, 1, 6, "", ("2606:4700:4700::1111", 0, 0, 0))]
+
+    monkeypatch.setattr(model_sampling.socket, "getaddrinfo", resolve)
+    pool, _, authority = model_sampling._connection("https://api.example:8443/data")
+    assert calls == ["api.example."]
+    assert pool.host == "1.1.1.1" and pool.port == 8443
+    assert authority == "api.example:8443"
+    assert pool.assert_hostname == pool.conn_kw["server_hostname"] == "api.example"
+    pool.close()
+
+
+@pytest.mark.parametrize("address", [
+    "127.0.0.1", "10.0.0.1", "172.16.1.1", "192.168.0.1", "100.64.0.1", "169.254.169.254",
+    "168.63.129.16", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1",
+    "64:ff9b::a00:1", "2002:7f00:1::", "ff02::1",
+])
+def test_preview_blocks_nonpublic_literals_and_mixed_dns(monkeypatch, address):
+    monkeypatch.setenv("API_MODEL_PREVIEW_ORIGINS", "")
+    monkeypatch.setattr(model_sampling.socket, "getaddrinfo", lambda *a, **kw: [
+        (2, 1, 6, "", ("1.1.1.1", 0)), (2, 1, 6, "", (address, 0)),
+    ])
+    literal = f"[{address}]" if ":" in address else address
+    for host in (literal, "api.example"):
+        with pytest.raises(HTTPException) as failure:
+            model_sampling._connection(f"https://{host}/records")
         assert failure.value.status_code == 403
 
 

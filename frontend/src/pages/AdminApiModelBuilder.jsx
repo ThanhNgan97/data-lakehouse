@@ -371,7 +371,7 @@ export default function AdminApiModelBuilder() {
               <button className="admin-button admin-primary" disabled={!canConnect} onClick={() => takeSample()}>
                 <Play size={16}/>{source ? 'Chạy thử GET' : 'Lưu nguồn và chạy thử'}
               </button>
-              {!source && <small>Nguồn được lưu trước khi chạy thử. Nhập token trong phần xác thực, tránh đưa vào URL.</small>}
+              {!source && <small>Dùng URL HTTPS công khai hoặc nguồn đã được cấp phép. Nguồn được lưu trước khi chạy thử. Nhập token trong phần xác thực, tránh đưa vào URL.</small>}
               {sample && <><h2><Braces size={18}/> JSON mẫu</h2>
               {sample && <label>Đường dẫn bản ghi<select className="admin-input" value={config.records_path ?? '__choose'} onChange={(event) => updateConfig({
                 records_path: event.target.value === '__choose' ? null : event.target.value,

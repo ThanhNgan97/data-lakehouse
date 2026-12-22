@@ -126,7 +126,8 @@
 
 .admin-builder-body { min-width: 0; container-type: inline-size; }
 .model-workspace, .model-editor, .model-keys { display: grid; gap: 16px; align-items: start; }
-.model-workspace { grid-template-columns: minmax(244px, 26%) minmax(0, 1fr); }
+.model-workspace { grid-template-columns: minmax(0, 1fr); }
+.model-editor { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .model-workspace :is(.admin-form, .model-editor, label, input, select, details) { min-width: 0; }
 .model-workspace .admin-form { grid-template-columns: minmax(0, 1fr); }
 .model-workspace h2 { display: flex; align-items: center; gap: 8px; color: var(--admin-navy); }
@@ -138,11 +139,15 @@
 .model-workspace input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--admin-primary); }
 .model-workspace .admin-toolbar > input { width: auto; flex: 1; }
 .model-workspace tr:has(:checked) { background: var(--admin-selected); }
-.model-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@container (max-width: 880px) {
-  .model-workspace { grid-template-columns: minmax(0, 1fr); }
+.model-workspace > .admin-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: end;
 }
-@container (max-width: 560px) {
-  .model-keys { grid-template-columns: minmax(0, 1fr); }
+.model-workspace > .admin-form > :is(h2, small, details) { grid-column: 1 / -1; }
+.model-workspace > .admin-form > :is(code, p) { align-self: center; }
+.model-workspace > .admin-form .admin-model-config { max-height: 160px; overflow: auto; }
+.model-keys { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+@container (max-width: 760px) {
+  .model-editor { grid-template-columns: minmax(0, 1fr); }
 }
 .admin-builder-footer { position: sticky; bottom: 0; border-top: 1px solid var(--admin-line); background: var(--admin-surface); z-index: 2; }
